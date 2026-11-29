@@ -15,6 +15,14 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 | Coleta Complementar | `coleta-complementar/` | 1.6.0 |
 | Atualizador automático | `atualizador/` | 1.0.0 |
 
+## 2026-11-29
+
+### Módulo SNMP do pfSense sem begemotIfMaxspeed
+
+- **Corrigida a coleta do pfSense que falhava inteira.** O pfSense devolve vários valores para o `begemotIfMaxspeed`, que o módulo trata como valor único. O Alloy recusava a coleta toda do firewall ("was collected before with the same name and label values") e o equipamento aparecia como sem resposta no NOC. A métrica saiu do `pfsense.yml` (nenhum painel a usa).
+- **Servidores já instalados.** O `snmp.yml` baixado antes desta data ainda tem a métrica: ao reconfigurar o SNMP pelo menu do instalador, o arquivo novo é baixado. No DTV o ajuste foi feito à mão em 29/11/2026.
+- **Testes.** `python3 Alloy/testes/snmp-modulos.testes.py` confere que nenhum módulo repete nome de métrica e que o `begemotIfMaxspeed` não volta ao pfSense; roda no CI.
+
 ## 2026-11-23
 
 ### Instalador Linux 2.17.2, atualização automática com versão fixa do Alloy
