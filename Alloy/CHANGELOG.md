@@ -11,12 +11,18 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
 | Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.17.3 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.30.1 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.31.0 |
 | Coleta Complementar | `coleta-complementar/` | 1.6.0 |
 | Atualizador automático | `atualizador/` | 1.0.0 |
 
 ## 2026-12-01
 
+### Instalador Windows 2.31.0, serviços extras por servidor
+
+- **Serviços próprios de cada servidor no monitoramento.** O parâmetro `-ServicosExtras` recebe nomes de serviço (como em `Get-Service`), separados por vírgula, que o NOC passa a acompanhar além da lista padrão (serviços do sistema do cartório, agente de backup e semelhantes). Antes, serviço incluído à mão no `config.alloy` sumia na próxima atualização automática.
+- **Lista mantida.** Fica no cabeçalho do `config.alloy` (`// nextec:servicos_extras = Nome1,Nome2`) e sobrevive a "Reconfigurar", "Ver e alterar" e `-Atualizar`. Sem o parâmetro, vale a lista gravada; `-ServicosExtras ''` limpa.
+- **Nomes aceitos.** Letras, números, ponto, hífen, sublinhado, cifrão e espaço. Ponto, cifrão e espaço vão para o filtro como classe de caractere, sem barra invertida, que o Alloy recusaria.
+- **Testes.** `Alloy/testes/instalador-windows-servicos-extras.testes.ps1`, no 5.1 e no 7; roda no CI.
 ### Instalador Linux 2.17.3, leituras sem saída antecipada do awk
 
 - **Fechados os dois últimos pipelines com `awk` que saía no primeiro acerto.** A detecção do IP do iDRAC (`ipmitool lan print`) e o IP local usado no aviso do syslog (`ip route get`) usavam `exit`. Com `pipefail` isso pode devolver 141 (SIGPIPE) e derrubar o instalador, o mesmo defeito corrigido na 2.17.2 para o `apt-cache`. Agora o `awk` lê tudo e guarda só o primeiro acerto.
