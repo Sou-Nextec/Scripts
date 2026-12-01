@@ -11,9 +11,19 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
 | Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.17.2 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.30.0 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.30.1 |
 | Coleta Complementar | `coleta-complementar/` | 1.6.0 |
 | Atualizador automático | `atualizador/` | 1.0.0 |
+
+## 2026-12-01
+
+### Instalador Windows 2.30.1, credenciais SNMP mantidas no -Atualizar
+
+- **Corrigida a perda das credenciais SNMP ao regerar a configuração.** O `-Atualizar` (atualizador automático) e o "Ver e alterar" do menu regeravam o `config.alloy` sem ler o `snmp-auth.yml`. O bloco SNMP voltava ao formato `config_file = "snmp.yml"` e todo alvo cuja credencial estava no arquivo separado (SNMP v3, iDRAC) parava com "Unknown auth". Visto no Cartório Maria José depois da atualização para a 2.30.0. Agora as credenciais instaladas são relidas antes de regerar, e a geração do bloco SNMP também confere o arquivo antes de escolher o formato.
+- **Serviço Alloy com início atrasado e reinício automático.** Com início automático simples o serviço às vezes não subia depois do boot, sem erro no log. O instalador passa a configurar início automático atrasado e reinício em falha (1 min, 1 min, 5 min) sempre que reinicia o serviço.
+- **Servidores já afetados.** Rodar o `-Atualizar` com esta versão volta o formato separado, desde que o `snmp-auth.yml` ainda exista (o instalador não o apaga).
+- **Linux.** O instalador Linux decide o formato pela existência do `snmp-auth.yml` e não tem o problema.
+- **Testes.** `Alloy/testes/instalador-windows-snmp-auth.testes.ps1`, no 5.1 e no 7; roda no CI.
 
 ## 2026-11-29
 
