@@ -379,7 +379,7 @@ $ProgressPreference = "SilentlyContinue"
 # CONSTANTES E VARIÁVEIS GLOBAIS
 # ==============================================================================
 
-$InstallerVersion = "2.30.0"
+$InstallerVersion = "2.30.1"
 
 # SYSTEM e Administradores locais, os únicos com acesso às credenciais do NOC.
 # Por SID porque os nomes mudam com o idioma do Windows.
@@ -2980,6 +2980,11 @@ function Import-CurrentConfiguration {
     $script:SnmpTargets     = @($c.SnmpTargets)
     $script:CustomExporters = @($c.CustomExporters)
 
+    # As credenciais SNMP ficam em snmp-auth.yml, fora do config.alloy. Sem
+    # recarregar daqui, regerar a configuração (-Atualizar, Ver e alterar)
+    # voltava ao formato config_file e os alvos v3 caíam com "Unknown auth".
+    $script:SnmpAuthBlocks = @(Get-SnmpAuthBlocksDoHost)
+
     # O LokiUrl fica vazio quando o host nunca coletou log. Deriva do destino
     # de métricas para que habilitar logs depois não exija digitar a URL.
     if ([string]::IsNullOrWhiteSpace($script:LokiUrl) -and -not [string]::IsNullOrWhiteSpace($script:RemoteWriteUrl)) {
@@ -4928,6 +4933,19 @@ function Get-SnmpConfigSectionKeys {
     }
 
     return $keys
+}
+
+function Get-SnmpAuthBlocksDoHost {
+    <#
+        Credenciais SNMP já instaladas neste host (snmp-auth.yml), ou lista
+        vazia quando o host não tem SNMP ou ainda usa o snmp.yml antigo com
+        as duas seções.
+    #>
+    if ([string]::IsNullOrWhiteSpace([string]$SnmpAuthFile)) {
+        return @()
+    }
+
+    return @(Get-SnmpAuthBlocksFromFile -Path $SnmpAuthFile)
 }
 
 function Get-SnmpAuthBlocksFromFile {
@@ -8423,7 +8441,14 @@ function New-AlloyConfiguration {
         # O módulo do fabricante e a credencial do cliente vivem em arquivos
         # separados e são unidos em memória pelo Alloy. Só o arquivo de módulo
         # é público; snmp-auth.yml tem ACL restrita e nunca vai ao repositório.
-        $useSplitSnmpConfig = $script:SnmpAuthBlocks.Count -gt 0
+        # Defesa para qualquer caminho que regere o arquivo sem ter lido as
+        # credenciais: se o host já tem snmp-auth.yml, o formato separado
+        # continua, senão os alvos perdem a auth em silêncio.
+        if (@($script:SnmpAuthBlocks).Count -eq 0) {
+            $script:SnmpAuthBlocks = @(Get-SnmpAuthBlocksDoHost)
+        }
+
+        $useSplitSnmpConfig = @($script:SnmpAuthBlocks).Count -gt 0
 
         if ($useSplitSnmpConfig) {
             [void]$builder.AppendLine('local.file "snmp_modules" {')
@@ -8656,6 +8681,28 @@ function Format-AndValidateAlloyConfiguration {
     }
 }
 
+function Set-AlloyServiceRecovery {
+    <#
+        Início automático atrasado e reinício em caso de falha. Com início
+        automático simples o Alloy às vezes não sobe depois do boot (visto no
+        SERVIDOR01 do Cartório Maria José em 30/11/2026, sem erro no log) e o
+        host fica sem monitoramento até alguém iniciar à mão.
+    #>
+    param([Parameter(Mandatory=$true)][string]$ServiceName)
+
+    $sc = Join-Path $env:SystemRoot "System32\sc.exe"
+
+    $saida = & $sc config $ServiceName "start=" "delayed-auto" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn ("Não foi possível ajustar o início atrasado do serviço: {0}" -f (($saida | Out-String).Trim()))
+    }
+
+    $saida = & $sc failure $ServiceName "reset=" "86400" "actions=" "restart/60000/restart/60000/restart/300000" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn ("Não foi possível ajustar o reinício automático do serviço: {0}" -f (($saida | Out-String).Trim()))
+    }
+}
+
 function Restart-AlloyService {
     Write-Step "Reiniciando serviço Alloy"
 
@@ -8664,6 +8711,8 @@ function Restart-AlloyService {
     if ($null -eq $service) {
         throw "Serviço Alloy não encontrado."
     }
+
+    Set-AlloyServiceRecovery -ServiceName $service.Name
 
     if ($service.Status -eq "Running") {
         Restart-Service -Name $service.Name -Force
