@@ -27,12 +27,6 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $BaseUrl    = if ($env:BANNER_BASE_URL) { $env:BANNER_BASE_URL } else { 'https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Banner' }
-# A pasta C:\ProgramData\Nextec pode ter a herança desligada (só SYSTEM e Administradores). A tarefa do painel roda
-# no grupo Users (S-1-5-32-545); sem leitura na pasta Banner ela termina com 0xFFFD0000 e o painel não aparece.
-function LiberarLeituraUsuarios([string]$Caminho) {
-    & icacls.exe $Caminho /grant '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
-    if ($LASTEXITCODE -ne 0) { Falha "Não consegui liberar a leitura da pasta $Caminho para o grupo Usuários (icacls código $LASTEXITCODE)." }
-}
 $Pasta      = Join-Path $env:ProgramData 'Nextec\Banner'
 $Quadro     = Join-Path $Pasta 'quadro-windows.ps1'
 $TarefaNome = 'Nextec - Banner da area de trabalho'
@@ -41,6 +35,15 @@ $TarefaAtualizacao = 'Nextec - Atualizar banner da area de trabalho'
 $Stamp      = Get-Date -Format 'yyyyMMddHHmmss'
 
 function Falha([string]$mensagem) { throw "Erro: $mensagem" }
+
+# A pasta C:\ProgramData\Nextec pode ter a herança desligada (só SYSTEM e Administradores). A tarefa do painel roda
+# no grupo Users (S-1-5-32-545); sem leitura na pasta Banner ela termina com 0xFFFD0000 e o painel não aparece.
+function LiberarLeituraUsuarios([string]$Caminho) {
+    # O icacls escreve o erro no stderr; com Stop o PowerShell 5.1 lançaria NativeCommandError antes de a mensagem clara sair.
+    $ErrorActionPreference = 'Continue'
+    $saida = & icacls.exe $Caminho /grant '*S-1-5-32-545:(OI)(CI)RX' 2>&1
+    if ($LASTEXITCODE -ne 0) { Falha "Não consegui liberar a leitura da pasta $Caminho para o grupo Usuários (icacls código ${LASTEXITCODE}: $(($saida | Out-String).Trim()))." }
+}
 
 # Remove caracteres de controle e espaços nas pontas
 function Limpar([string]$texto) { ($texto -replace '[\x00-\x1F\x7F]', '').Trim() }

@@ -60,6 +60,7 @@ if ($IsLinux -or $IsMacOS) {
         $erro = $null
         try { LiberarLeituraUsuarios (Join-Path $pasta 'nao-existe') } catch { $erro = $_ }
         Conferir 'pasta inexistente interrompe com mensagem clara' ($null -ne $erro -and $erro.Exception.Message -match 'Não consegui liberar')
+        $global:LASTEXITCODE = 0
     } finally {
         Remove-Item -LiteralPath $pasta -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -67,3 +68,4 @@ if ($IsLinux -or $IsMacOS) {
 
 if ($script:falhas -gt 0) { Write-Host "$($script:falhas) teste(s) falharam."; exit 1 }
 Write-Host 'Todos os testes passaram.'
+exit 0
