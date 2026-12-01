@@ -47,6 +47,12 @@
     -------------------------------------------------------------------------
     HISTÓRICO
     -------------------------------------------------------------------------
+    2.31.0 Serviços extras por servidor. -ServicosExtras recebe nomes de
+           serviço (como em Get-Service) que o NOC passa a acompanhar além
+           da lista padrão. A lista fica no cabeçalho do config.alloy
+           (nextec:servicos_extras) e é mantida por Reconfigurar, Ver e
+           alterar e -Atualizar; sem o parâmetro vale a lista gravada e
+           -ServicosExtras '' limpa.
     2.30.0 Bloqueios de entrada do Firewall do Windows (pfirewall.log) como
            opção do instalador, desligada por padrão. Pergunta no
            interativo, -ColetarBloqueiosFirewall no -Silent, resposta
@@ -283,6 +289,12 @@ param(
     # bloqueadas ativo) para haver bloqueios a enviar.
     [Alias("EnableFirewallLogs")]
     [switch]$ColetarBloqueiosFirewall,
+    # [Modo Silencioso] Serviços Windows a mais para o NOC acompanhar neste
+    # servidor, pelo nome do serviço (como em Get-Service), separados por
+    # vírgula. Ficam no cabeçalho do config.alloy (nextec:servicos_extras) e
+    # são mantidos por Reconfigurar, Ver e alterar e -Atualizar. Sem o
+    # parâmetro vale a lista já gravada; -ServicosExtras '' limpa.
+    [string[]]$ServicosExtras = @(),
     # [Modo Silencioso] Habilita a função de collector SNMP.
     [switch]$EnableSnmp,
     # [Modo Silencioso] Habilita a função de collector Blackbox (conectividade).
@@ -379,7 +391,7 @@ $ProgressPreference = "SilentlyContinue"
 # CONSTANTES E VARIÁVEIS GLOBAIS
 # ==============================================================================
 
-$InstallerVersion = "2.30.1"
+$InstallerVersion = "2.31.0"
 
 # SYSTEM e Administradores locais, os únicos com acesso às credenciais do NOC.
 # Por SID porque os nomes mudam com o idioma do Windows.
@@ -916,6 +928,9 @@ $script:EnableLogsResolved = $false
 $script:EnableLogWarningsResolved = $false
 $script:EnableSecurityLogsResolved = $false
 $script:EnableFirewallLogsResolved = $false
+# $null até ser resolvida por Get-NextecServicosExtrasEfetivos (parâmetro,
+# configuração importada ou cabeçalho do config.alloy atual).
+$script:ServicosExtras = $null
 $script:EnableSnmpResolved = $false
 $script:EnableBlackboxResolved = $false
 $script:EnableExportersResolved = $false
@@ -2773,6 +2788,7 @@ function Read-CurrentAlloyConfiguration {
         EnableWarnings           = @($logComponents | Where-Object { $_ -match "_warning$" }).Count -gt 0
         EnableSecurity           = ($logComponents -contains "security")
         EnableFirewall           = $enableFirewall
+        ServicosExtras           = @(Get-ServicosExtrasDoConfig -Content $content)
         BlackboxTargets          = $blackboxTargets
         SnmpTargets              = $snmpTargets
         CustomExporters          = $customExporters
@@ -2962,6 +2978,7 @@ function Import-CurrentConfiguration {
     $script:EnableLogWarningsResolved  = $c.EnableWarnings
     $script:EnableSecurityLogsResolved = $c.EnableSecurity
     $script:EnableFirewallLogsResolved = [bool]$c.EnableFirewall
+    $script:ServicosExtras             = @($c.ServicosExtras)
     $script:EnableBlackboxResolved     = ($c.BlackboxTargets.Count -gt 0)
     $script:EnableSnmpResolved         = ($c.SnmpTargets.Count -gt 0)
     $script:EnableInternetResolved     = $c.EnableInternet
@@ -4566,6 +4583,7 @@ function Read-ResourceChecklist {
     # Padrão vem do parâmetro ou, sem ele, da resposta já gravada no config.alloy,
     # para o Reconfigurar não perder a opção.
     $script:EnableFirewallLogsResolved = Get-NextecFirewallPadrao
+    $script:ServicosExtras = @(Get-NextecServicosExtrasPadrao)
     $script:EnableSnmpResolved = $EnableSnmp.IsPresent
     $script:EnableBlackboxResolved = $EnableBlackbox.IsPresent
     $script:EnableExportersResolved = $EnableExporters.IsPresent
@@ -6760,6 +6778,93 @@ function Get-NextecFirewallPadrao {
     return $false
 }
 
+function ConvertTo-NextecServicosExtras {
+    <#
+        Normaliza a lista de serviços extras: aceita itens soltos ou separados
+        por vírgula ou ponto e vírgula, tira espaços e repetições (sem
+        diferenciar maiúsculas). Nome fora do padrão de nome de serviço do
+        Windows interrompe com erro, a menos que -IgnorarInvalidos seja usado
+        (leitura do cabeçalho, onde o arquivo pode ter sido editado à mão).
+    #>
+    param(
+        [AllowNull()][AllowEmptyCollection()][string[]]$Valor,
+        [switch]$IgnorarInvalidos
+    )
+    $nomes = New-Object System.Collections.Generic.List[string]
+    foreach ($item in @($Valor)) {
+        foreach ($parte in ([string]$item -split '[,;]')) {
+            $nome = $parte.Trim()
+            if (-not $nome) { continue }
+            if ($nome -notmatch '^[A-Za-z0-9_.$ -]{1,256}$') {
+                if ($IgnorarInvalidos) { continue }
+                throw ("Nome de serviço inválido em -ServicosExtras: '{0}'. Use o nome do serviço (Get-Service), sem curingas." -f $nome)
+            }
+            if (-not @($nomes | Where-Object { $_ -ieq $nome }).Count) { $nomes.Add($nome) }
+        }
+    }
+    return $nomes.ToArray()
+}
+
+function ConvertTo-NextecRegexServico {
+    <#
+        Escreve o nome do serviço como trecho de regex sem barra invertida:
+        ponto, cifrão e espaço viram classe de caractere. A barra invertida
+        chegaria ao .alloy como escape que o parser do Alloy recusa (mesmo
+        motivo do MSSQL[$].* em Get-MonitoredServiceRegex).
+    #>
+    param([Parameter(Mandatory)][string]$Nome)
+    $saida = New-Object System.Text.StringBuilder
+    foreach ($caractere in $Nome.ToCharArray()) {
+        switch -CaseSensitive ([string]$caractere) {
+            '.'     { [void]$saida.Append('[.]') }
+            '$'     { [void]$saida.Append('[$]') }
+            ' '     { [void]$saida.Append('[ ]') }
+            default { [void]$saida.Append($caractere) }
+        }
+    }
+    return $saida.ToString()
+}
+
+function Get-ServicosExtrasDoConfig {
+    <#
+        Lista de serviços extras gravada no cabeçalho do config.alloy
+        (nextec:servicos_extras). Sem o cabeçalho, lista vazia.
+    #>
+    param([AllowEmptyString()][string]$Content)
+
+    $cabecalho = [Regex]::Match($Content, '(?m)^\s*//\s*nextec:servicos_extras\s*=\s*(?<valor>.*?)\s*$')
+    if (-not $cabecalho.Success) { return @() }
+    return @(ConvertTo-NextecServicosExtras -Valor $cabecalho.Groups["valor"].Value -IgnorarInvalidos)
+}
+
+function Get-NextecServicosExtrasPadrao {
+    <#
+        Serviços extras: o parâmetro, quando informado (inclusive vazio, que
+        limpa); senão a lista já gravada no config.alloy; senão nenhum.
+    #>
+    if ($script:OriginalBoundParameters.ContainsKey("ServicosExtras")) {
+        return @(ConvertTo-NextecServicosExtras -Valor $ServicosExtras)
+    }
+
+    try {
+        $atual = Read-CurrentAlloyConfiguration
+        if ($null -ne $atual) { return @($atual.ServicosExtras) }
+    }
+    catch {
+        Write-Warn ("Não foi possível ler os serviços extras no config.alloy atual; a lista parte vazia. Detalhe: {0}" -f $_.Exception.Message)
+    }
+    return @()
+}
+
+function Get-NextecServicosExtrasEfetivos {
+    # Resolve uma vez (modo interativo e tela não passam pelo modo silencioso)
+    # e devolve a lista usada no cabeçalho e no filtro de serviços.
+    if ($null -eq $script:ServicosExtras) {
+        $script:ServicosExtras = @(Get-NextecServicosExtrasPadrao)
+    }
+    return @($script:ServicosExtras)
+}
+
 function Get-NextecBroadcastIPv4 {
     <#
         Broadcast direto de uma rede IPv4 (10.0.0.20 com prefixo 23 dá 10.0.1.255).
@@ -7790,6 +7895,12 @@ function Get-MonitoredServiceRegex {
 
     $names.Add("Veeam.*")
 
+    # Serviços extras do servidor (-ServicosExtras, cabeçalho nextec:servicos_extras).
+    foreach ($extra in @(Get-NextecServicosExtrasEfetivos)) {
+        $padrao = ConvertTo-NextecRegexServico -Nome $extra
+        if (-not $names.Contains($padrao)) { $names.Add($padrao) }
+    }
+
     return ("(?i)^({0})$" -f (($names | Sort-Object -Unique) -join "|"))
 }
 
@@ -7882,6 +7993,10 @@ function New-AlloyConfiguration {
     # Opções que não dependem de leitura do restante do arquivo: o menu e o
     # -Atualizar relêem daqui e regeram o bloco correspondente.
     [void]$builder.AppendLine(("// nextec:firewall_bloqueios = {0}" -f $(if ($script:MonitorHost -and $script:EnableFirewallLogsResolved) { "sim" } else { "nao" })))
+    $extrasCabecalho = @(Get-NextecServicosExtrasEfetivos)
+    if ($script:MonitorHost -and $extrasCabecalho.Count -gt 0) {
+        [void]$builder.AppendLine(("// nextec:servicos_extras = {0}" -f ($extrasCabecalho -join ",")))
+    }
     [void]$builder.AppendLine("// =============================================================================")
     [void]$builder.AppendLine("")
 
@@ -11259,6 +11374,7 @@ function Save-NextecSimulacao {
         recursos_detectados = @($script:SelectedHostFeatureKeys)
         logs = $script:EnableLogsResolved; avisos = $script:EnableLogWarningsResolved; seguranca = $script:EnableSecurityLogsResolved
         firewall_bloqueios = $script:EnableFirewallLogsResolved
+        servicos_extras = @(Get-NextecServicosExtrasEfetivos)
         coleta = $script:EnableColetaResolved; links = @($script:ColetaLinks)
         speedtest = $script:EnableInternetResolved; speedtest_min = $script:InternetIntervalMinutesResolved
         blackbox = @($script:BlackboxTargets); blackbox_intervalo = $script:BlackboxIntervalSecondsResolved

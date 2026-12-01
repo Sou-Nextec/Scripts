@@ -243,6 +243,7 @@ function Definir-Stub([string]$nome, $retorno = $null) {
 foreach ($nome in 'Write-Step', 'Write-Ok', 'Write-Warn', 'Add-NextecSyslogConfig', 'Add-AlloyRelabelRule') { Definir-Stub $nome }
 Definir-Stub 'Get-WindowsCollectors' @('cpu', 'os')
 Definir-Stub 'Get-MonitoredServiceRegex' 'Alloy'
+Definir-Stub 'Get-NextecServicosExtrasEfetivos' @()
 Definir-Stub 'Get-NextecIdracServidor' $null
 Definir-Stub 'Get-SqlErrorLogPaths' @()
 Definir-Stub 'Get-SqlServerDetection' ([pscustomobject]@{ Detected = $false })
