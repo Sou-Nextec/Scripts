@@ -1,5 +1,5 @@
 {
-  "commit": "38ee029ff8f05e9cd228dc79ab34cb79629cdce1",
+  "commit": "76d06eb91b552df68cc532e9733848081abb3beb",
   "formato": 1,
   "linux": {
     "alloy": "1.22.0",
@@ -16,27 +16,27 @@
     "arquivos": {
       "atualizador": {
         "sha256": "1c3bf5ea64e071aa7d555ef1e1c8b42f4ac91a8a0055a2bef8352d2beec5154e",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/38ee029ff8f05e9cd228dc79ab34cb79629cdce1/Alloy/atualizador/nextec-atualizador.py"
+        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/atualizador/nextec-atualizador.py"
       },
       "coleta": {
         "sha256": "16e5820644c68e134670ec28749cf266a6a94fa29a68776aabe6186d6d4f5126",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/38ee029ff8f05e9cd228dc79ab34cb79629cdce1/Alloy/coleta-complementar/coleta-complementar.py"
+        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/coleta-complementar/coleta-complementar.py"
       },
       "instalador": {
         "sha256": "676ee689ada67a5393f5d963cb7ef348d94523926e4a49f689c1a0013bc82c09",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/38ee029ff8f05e9cd228dc79ab34cb79629cdce1/Alloy/install-nextec-monitoring-linux-v2.sh"
+        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/install-nextec-monitoring-linux-v2.sh"
       }
     }
   },
   "ondas": {
-    "0": "2026-11-23T12:03:15Z",
-    "1": "2026-11-24T12:03:15Z",
-    "2": "2026-11-29T16:26:56Z"
+    "0": "2026-12-01T13:46:48Z",
+    "1": "2026-12-02T13:46:48Z",
+    "2": null
   },
-  "publicado_em": "2026-11-23T12:03:15Z",
-  "sequencia": 1795969616,
-  "valido_ate": "2026-12-23T12:03:15Z",
-  "versao": "2026.11.23-1",
+  "publicado_em": "2026-12-01T13:46:48Z",
+  "sequencia": 1796132808,
+  "valido_ate": "2026-12-31T13:46:48Z",
+  "versao": "2026.12.01-1",
   "windows": {
     "alloy": {
       "sha256": "83dd891780648dc3aee24b1f0c308a84c549b33c85cd2a805f1dc07e22a1024e",
@@ -51,15 +51,15 @@
     "arquivos": {
       "atualizador": {
         "sha256": "e72c8583dd606fa3a371823e0306bf4b5ad3e7361ed5f99a4582b671e54954d1",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/38ee029ff8f05e9cd228dc79ab34cb79629cdce1/Alloy/atualizador/nextec-atualizador.ps1"
+        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/atualizador/nextec-atualizador.ps1"
       },
       "coleta": {
         "sha256": "950540bf7b4ea33cef1a45ccdab3453eb4d11b18e9e7293a2bbcc41f4af2f543",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/38ee029ff8f05e9cd228dc79ab34cb79629cdce1/Alloy/coleta-complementar/coleta-complementar.ps1"
+        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/coleta-complementar/coleta-complementar.ps1"
       },
       "instalador": {
-        "sha256": "12fd3457ac7482b0f0d52138feddff0c6439b1207c680cfdf0572f1b159383f5",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/38ee029ff8f05e9cd228dc79ab34cb79629cdce1/Alloy/install-nextec-monitoring-windows-v2.ps1"
+        "sha256": "4f7f81fd77fbcfb922f88ec0228771aa27b10afb4234f661195481b7c96118d0",
+        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/install-nextec-monitoring-windows-v2.ps1"
       }
     }
   }
