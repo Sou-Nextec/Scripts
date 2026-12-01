@@ -36,6 +36,15 @@ $Stamp      = Get-Date -Format 'yyyyMMddHHmmss'
 
 function Falha([string]$mensagem) { throw "Erro: $mensagem" }
 
+# A pasta C:\ProgramData\Nextec pode ter a herança desligada (só SYSTEM e Administradores). A tarefa do painel roda
+# no grupo Users (S-1-5-32-545); sem leitura na pasta Banner ela termina com 0xFFFD0000 e o painel não aparece.
+function LiberarLeituraUsuarios([string]$Caminho) {
+    # O icacls escreve o erro no stderr; com Stop o PowerShell 5.1 lançaria NativeCommandError antes de a mensagem clara sair.
+    $ErrorActionPreference = 'Continue'
+    $saida = & icacls.exe $Caminho /grant '*S-1-5-32-545:(OI)(CI)RX' 2>&1
+    if ($LASTEXITCODE -ne 0) { Falha "Não consegui liberar a leitura da pasta $Caminho para o grupo Usuários (icacls código ${LASTEXITCODE}: $(($saida | Out-String).Trim()))." }
+}
+
 # Remove caracteres de controle e espaços nas pontas
 function Limpar([string]$texto) { ($texto -replace '[\x00-\x1F\x7F]', '').Trim() }
 
@@ -164,6 +173,8 @@ try {
     Write-Host "Quadro instalado em $Quadro"
     Copy-Item -LiteralPath $novoAtualizador -Destination $Atualizador -Force
     Write-Host "Atualizador instalado em $Atualizador"
+    LiberarLeituraUsuarios $Pasta
+    Write-Host "Leitura da pasta liberada ao grupo Usuários (necessária para a tarefa do painel)"
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
