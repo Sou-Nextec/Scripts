@@ -121,15 +121,30 @@ def carregar_agente():
 # Chaves
 # ---------------------------------------------------------------------------
 
+SENHA_ENV = "NEXTEC_ATUALIZADOR_SENHA"
+
+
+def senha_openssl():
+    """Lê a senha da chave privada da variável de ambiente, quando definida.
+
+    Sem a variável o openssl pede a senha no terminal, o que não funciona no
+    PowerShell ISE (o comando fica parado sem mostrar o pedido). A senha nunca
+    vai na linha de comando: o openssl lê direto do ambiente (env:).
+    """
+    return ["-passin", "env:" + SENHA_ENV] if os.environ.get(SENHA_ENV) else []
+
+
 def chave_publica_de(caminho_pem, publica=False):
     args = ["openssl", "rsa", "-noout", "-modulus", "-in", caminho_pem]
     if publica:
         args.insert(2, "-pubin")
+    else:
+        args += senha_openssl()
     saida = rodar(args).decode().strip()
     if not saida.startswith("Modulus="):
         falhar("não foi possível ler o módulo da chave.")
     modulo = saida.split("=", 1)[1].strip().lower()
-    texto = rodar(["openssl", "rsa", "-noout", "-text"] + (["-pubin"] if publica else []) + ["-in", caminho_pem]).decode()
+    texto = rodar(["openssl", "rsa", "-noout", "-text"] + (["-pubin"] if publica else senha_openssl()) + ["-in", caminho_pem]).decode()
     achado = re.search(r"(?:publicExponent|Exponent): (\d+)", texto)
     expoente = int(achado.group(1)) if achado else 65537
     if int(modulo, 16).bit_length() < 4096:
@@ -240,8 +255,9 @@ def assinar_e_gravar(manifesto, chave_privada):
         saida = os.path.join(tmp, "manifesto.sig")
         with open(arquivo, "wb") as f:
             f.write(conteudo)
-        print("Assinando (o openssl vai pedir a senha da chave privada)...")
-        proc = subprocess.run(["openssl", "dgst", "-sha256", "-sign", chave_privada, "-out", saida, arquivo], check=False)
+        if not senha_openssl():
+            print("Assinando (o openssl vai pedir a senha da chave privada)...")
+        proc = subprocess.run(["openssl", "dgst", "-sha256", "-sign", chave_privada] + senha_openssl() + ["-out", saida, arquivo], check=False)
         if proc.returncode != 0:
             falhar("assinatura falhou.")
         with open(saida, "rb") as f:

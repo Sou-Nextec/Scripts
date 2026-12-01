@@ -50,6 +50,8 @@ jobs:
           git ls-files -z '*.py' | xargs -0 -r ruff check --select E9,F63,F7,F82 --target-version py37
       - name: Módulos SNMP homologados
         run: python Alloy/testes/snmp-modulos.testes.py
+      - name: Testes do publicador do atualizador
+        run: python Alloy/testes/atualizador-publicar-senha.testes.py
 
   powershell-7:
     name: PowerShell 7 e PSScriptAnalyzer
