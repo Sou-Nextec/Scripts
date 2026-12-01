@@ -10,12 +10,18 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
-| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.17.2 |
+| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.17.3 |
 | Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.30.1 |
 | Coleta Complementar | `coleta-complementar/` | 1.6.0 |
 | Atualizador automático | `atualizador/` | 1.0.0 |
 
 ## 2026-12-01
+
+### Instalador Linux 2.17.3, leituras sem saída antecipada do awk
+
+- **Fechados os dois últimos pipelines com `awk` que saía no primeiro acerto.** A detecção do IP do iDRAC (`ipmitool lan print`) e o IP local usado no aviso do syslog (`ip route get`) usavam `exit`. Com `pipefail` isso pode devolver 141 (SIGPIPE) e derrubar o instalador, o mesmo defeito corrigido na 2.17.2 para o `apt-cache`. Agora o `awk` lê tudo e guarda só o primeiro acerto.
+- **Sem mudança de comportamento.** A saída das duas funções é a mesma.
+- **Testes.** `Alloy/testes/instalador-linux-sigpipe.testes.sh`: saída longa nos dois casos, com o `awk` antigo reproduzindo o 141 e o novo passando.
 
 ### Instalador Windows 2.30.1, credenciais SNMP mantidas no -Atualizar
 
