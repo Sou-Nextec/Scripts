@@ -111,7 +111,7 @@ Conferir 'importação para o menu mantém a lista' ((Corpo-Funcao 'Import-Curre
 Conferir '-Silent e -Atualizar resolvem a lista' ($texto -match '\$script:ServicosExtras = @\(Get-NextecServicosExtrasPadrao\)')
 Conferir 'parâmetro informado manda (inclusive vazio)' ((Corpo-Funcao 'Get-NextecServicosExtrasPadrao') -match 'OriginalBoundParameters\.ContainsKey\("ServicosExtras"\)')
 Conferir 'simulação mostra a lista' ((Corpo-Funcao 'Save-NextecSimulacao') -match 'servicos_extras = @\(Get-NextecServicosExtrasEfetivos\)')
-Conferir 'variável começa sem resolver ($null)' ($texto -match '(?m)^\$script:ServicosExtras = \$null$')
+Conferir 'variável começa sem resolver ($null)' ($texto -match '(?m)^\$script:ServicosExtras = \$null\r?$')
 
 Write-Host ''
 if ($script:falhas -gt 0) {
