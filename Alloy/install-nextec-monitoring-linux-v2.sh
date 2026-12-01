@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Nextec NOC Monitoring Installer for Linux
-# Versão: 2.17.2 (Versão do Alloy escolhida sem derrubar o instalador por SIGPIPE)
+# Versão: 2.17.3 (iDRAC e IP do syslog lidos sem SIGPIPE)
 #
 # USO
 # ---
@@ -56,7 +56,7 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
-INSTALLER_VERSION="2.17.2"
+INSTALLER_VERSION="2.17.3"
 DEFAULT_NOC_HOST="noc.nex.tec.br"
 NOC_HOST="${DEFAULT_NOC_HOST}"
 RW_URL=""
@@ -858,7 +858,7 @@ detect_idrac() {
   fi
   IDRAC_DETECTADO=1
   if command -v ipmitool >/dev/null 2>&1; then
-    IDRAC_ENDERECO="$(timeout 15 ipmitool lan print 1 2>/dev/null | awk -F': *' '/^IP Address[[:space:]]*:/ {print $2; exit}')"
+    IDRAC_ENDERECO="$(timeout 15 ipmitool lan print 1 2>/dev/null | awk -F': *' '!achou && /^IP Address[[:space:]]*:/ {print $2; achou=1}')"
     [[ "$IDRAC_ENDERECO" =~ ^[0-9]+(\.[0-9]+){3}$ && "$IDRAC_ENDERECO" != "0.0.0.0" ]] || IDRAC_ENDERECO=""
   fi
   return 0
@@ -1333,7 +1333,7 @@ syslog_endereco_local() {
   local primeiro
   primeiro="$(syslog_origens | awk -F'|' 'NR==1 {print $2}')"
   [[ -n "$primeiro" ]] || return 0
-  ip -4 route get "$primeiro" 2>/dev/null | awk '{for (i=1; i<NF; i++) if ($i == "src") {print $(i+1); exit}}'
+  ip -4 route get "$primeiro" 2>/dev/null | awk '!achou {for (i=1; i<NF; i++) if ($i == "src") {print $(i+1); achou=1; break}}'
 }
 
 # Libera as portas do syslog no firewall local (ufw ou firewalld), só para os IPs
