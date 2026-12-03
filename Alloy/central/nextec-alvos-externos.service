@@ -1,0 +1,7 @@
+[Unit]
+Description=Nextec - Alvos da sonda externa de sites
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/nextec/gerar-alvos-externos.py

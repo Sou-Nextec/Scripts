@@ -10,11 +10,21 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
-| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.17.3 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.31.0 |
+| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.18.0 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.32.0 |
 | Coleta Complementar | `coleta-complementar/` | 1.6.0 |
 | Atualizador automático | `atualizador/` | 1.0.0 |
 
+## 2026-12-03
+
+### Instaladores Linux 2.18.0 e Windows 2.32.0, monitoramento duplo de sites
+
+- **Site medido por dentro e por fora.** Alvo de conectividade do tipo `site`, com teste HTTP e domínio público, passa a sair com os rótulos `externo="sim"`, `dominio`, `esquema` e (se houver) `caminho`. A central lê esses rótulos, repete o teste pela internet (`origem="blackbox_externo"`) e o NOC só abre "Site fora" (Alerta, 5 min) quando as duas visões falham. Só uma visão fora gera Aviso (5 min), para a equipe saber e informar o cliente.
+- **Configuração existente.** Alvo `site` antigo, sem o rótulo, entra como `sim` se o endereço for público. IP, porta, usuário, domínio interno (`.local`, `.lan`, `.corp` e parecidos) e testes que não são HTTP ficam só por dentro.
+- **Sair do monitoramento externo.** Pergunta "Monitorar também de fora, pela Nextec?" (padrão sim) no console e coluna "Medir de fora" na tela do Windows; a escolha "não" fica gravada como `externo="nao"`.
+- **Central.** `central/gerar-alvos-externos.py` (a cada minuto) monta os alvos externos a partir do Prometheus, com as mesmas regras de endereço, e recusa nome que não resolve para IP público. Duas sondas de controle (Google e Cloudflare) avisam se a própria central ficou sem internet.
+- **Testes.** `central/testes/`: gerador (validação de endereço, nome único, saída atômica, Prometheus fora) e as mesmas decisões nos dois instaladores.
+- **Fora desta entrega.** Nada foi publicado para a frota (sem `publicar-versao.py`); a primeira aplicação é no Cartório Bruno Quintiliano, à mão.
 ## 2026-12-01
 
 ### Instalador Windows 2.31.0, serviços extras por servidor

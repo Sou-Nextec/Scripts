@@ -1,0 +1,23 @@
+# Módulos HTTP da sonda externa da central (mesmos nomes e regras da sonda interna).
+modules:
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: true
+
+  http_2xx_content:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: true
+      fail_if_body_matches_regexp:
+        - "(?i)há um erro crítico"
+        - "(?i)there has been a critical error"
+        - "(?i)error establishing a database connection"
+        - "(?i)erro de conex(a|ã)o com o banco de dados"
+        - "(?i)\\b(500 internal server error|502 bad gateway|503 service unavailable|504 gateway timeout)\\b"
+      tls_config:
+        insecure_skip_verify: false

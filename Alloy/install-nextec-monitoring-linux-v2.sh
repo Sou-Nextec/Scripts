@@ -56,7 +56,7 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
-INSTALLER_VERSION="2.17.3"
+INSTALLER_VERSION="2.18.0"
 DEFAULT_NOC_HOST="noc.nex.tec.br"
 NOC_HOST="${DEFAULT_NOC_HOST}"
 RW_URL=""
@@ -2937,9 +2937,17 @@ EOF
 prometheus.exporter.blackbox "network" {
   config_file = "${BLACKBOX_FILE}"
 EOF
-      local item bb_name bb_addr bb_module bb_type
+      local item bb_name bb_addr bb_module bb_type bb_ext bb_extra
       for item in "${BLACKBOX_TARGETS[@]}"; do
-        IFS='|' read -r bb_name bb_addr bb_module bb_type <<<"$item"
+        IFS='|' read -r bb_name bb_addr bb_module bb_type bb_ext <<<"$item"
+        bb_extra=""
+        # Site com endereço público: a central repete o teste por fora (alerta de
+        # "site fora" só dispara com as duas visões fora). Itens antigos, sem o
+        # 5o campo, entram como "sim" e saem com "nao".
+        if [[ "$bb_type" == "site" && "${bb_ext:-sim}" != "nao" ]] && site_externo_partes "$bb_addr" "$bb_module"; then
+          bb_extra=$'\n'"      externo=\"sim\", dominio=\"${SITE_DOMINIO}\", esquema=\"${SITE_ESQUEMA}\","
+          [[ -n "$SITE_CAMINHO" ]] && bb_extra+=" caminho=\"$(alloy_escape "$SITE_CAMINHO")\","
+        fi
         cat <<EOF
   target {
     name    = "$(alloy_escape "$bb_name")"
@@ -2948,7 +2956,7 @@ EOF
     labels = {
       cliente="$(alloy_escape "$CLIENTE")", host="$(alloy_escape "$bb_name")", servico="blackbox",
       tipo="$(alloy_escape "$bb_type")", ambiente="$(alloy_escape "$AMBIENTE")", os="network",
-      origem="blackbox", criticidade="$(alloy_escape "$CRITICIDADE")", local="$(alloy_escape "$LOCAL")",
+      origem="blackbox", criticidade="$(alloy_escape "$CRITICIDADE")", local="$(alloy_escape "$LOCAL")",${bb_extra}
     }
   }
 EOF
@@ -4372,11 +4380,42 @@ collect_exporters_marcados() {
   return 0
 }
 
+# Separa esquema, domínio e caminho de um endereço de site e diz se a central
+# consegue testá-lo por fora. Resultado em SITE_ESQUEMA, SITE_DOMINIO e
+# SITE_CAMINHO; retorna 1 para IP, porta, usuário, domínio interno ou módulo que
+# não seja HTTP. As mesmas regras valem na central (gerar-alvos-externos.py).
+site_externo_partes() {
+  local addr="$1" module="${2:-http_2xx}" rest
+  SITE_ESQUEMA=""; SITE_DOMINIO=""; SITE_CAMINHO=""
+  case "$module" in http_2xx|http_2xx_ssl|http_2xx_content) ;; *) return 1;; esac
+  case "$addr" in
+    https://*) SITE_ESQUEMA=https; rest="${addr#https://}";;
+    http://*)  SITE_ESQUEMA=http;  rest="${addr#http://}";;
+    *://*)     return 1;;
+    *)         SITE_ESQUEMA=https; rest="$addr";;
+  esac
+  SITE_DOMINIO="${rest%%[/?#]*}"
+  SITE_CAMINHO="${rest#"$SITE_DOMINIO"}"
+  SITE_CAMINHO="${SITE_CAMINHO%%[?#]*}"
+  [[ "$SITE_CAMINHO" == "/" ]] && SITE_CAMINHO=""
+  SITE_DOMINIO="${SITE_DOMINIO,,}"
+  if [[ "$SITE_DOMINIO" == *[@:]* ]] \
+     || ! [[ "$SITE_DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] \
+     || (( ${#SITE_DOMINIO} < 4 || ${#SITE_DOMINIO} > 253 )) \
+     || [[ "$SITE_DOMINIO" =~ \.(local|lan|internal|intranet|corp|home|localdomain|test|invalid|example)$ ]] \
+     || [[ -n "$SITE_CAMINHO" && ! "$SITE_CAMINHO" =~ ^/([A-Za-z0-9._~!\$\&\'()*+,\;=:@%-]|/){0,200}$ ]] \
+     || [[ "$SITE_CAMINHO" == //* ]]; then
+    SITE_ESQUEMA=""; SITE_DOMINIO=""; SITE_CAMINHO=""
+    return 1
+  fi
+  return 0
+}
+
 collect_blackbox_targets() {
   local choice
   step "Conectividade e disponibilidade (Blackbox)"
   while true; do
-    local bn ba bm bt
+    local bn ba bm bt bx
     while true; do
       bn="$(ask_slug "Nome do alvo (ex.: fw_matriz)" "" host)"
       nome_existe "$bn" "${BLACKBOX_TARGETS[@]}" || break
@@ -4401,11 +4440,22 @@ collect_blackbox_targets() {
       6) bm=http_2xx_content; ba="$(ask_address "URL ou endereço" "" destino)";;
     esac
 
-    choose "Tipo do ativo" "firewall" "switch" "link" "aplicacao" "storage"
+    choose "Tipo do ativo" "firewall" "switch" "link" "aplicacao" "storage" "site"
     choice="$CHOOSE_RESULT"
-    case "$choice" in 1) bt=firewall;; 2) bt=switch;; 3) bt=link;; 4) bt=aplicacao;; 5) bt=storage;; esac
+    case "$choice" in 1) bt=firewall;; 2) bt=switch;; 3) bt=link;; 4) bt=aplicacao;; 5) bt=storage;; 6) bt=site;; esac
 
-    BLACKBOX_TARGETS+=("${bn}|${ba}|${bm}|${bt}")
+    bx=""
+    if [[ "$bt" == "site" ]]; then
+      if site_externo_partes "$ba" "$bm"; then
+        # Padrão sim: a Nextec mede o mesmo site por fora e só alerta "fora" quando as duas visões falham.
+        if ask_yes_no "Monitorar também de fora, pela Nextec?" s; then bx=sim; else bx=nao; fi
+      else
+        info "Este endereço não pode ser testado de fora (precisa ser um site HTTP/HTTPS com domínio público)."
+        bx=nao
+      fi
+    fi
+
+    BLACKBOX_TARGETS+=("${bn}|${ba}|${bm}|${bt}${bx:+|$bx}")
     ask_yes_no "Adicionar outro alvo de conectividade/disponibilidade?" n || break
   done
 }
