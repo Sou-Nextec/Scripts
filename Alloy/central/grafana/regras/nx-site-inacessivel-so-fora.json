@@ -17,7 +17,7 @@
       "datasourceUid": "prometheus_nextec",
       "model": {
         "editorMode": "code",
-        "expr": "max by (cliente, host, item) (label_replace(((((max by (cliente, host) (probe_success{origem=\"blackbox_externo\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{origem=\"blackbox_externo\"})) < 150)) and on() (max(probe_success{origem=\"controle_externo\"}) == 1)) and on(cliente, host) ((max by (cliente, host) (probe_success{externo=\"sim\"}) == 1) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150))) * 0 + 1, \"item\", \"$1\", \"host\", \"(.*)\"))",
+        "expr": "max by (cliente, host, item) (label_replace(((((max by (cliente, host) (probe_success{origem=\"blackbox_externo\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{origem=\"blackbox_externo\"})) < 150)) and on() (max((probe_success{origem=\"controle_externo\"} == 1) and (time() - timestamp(probe_success{origem=\"controle_externo\"}) < 150)))) and on(cliente, host) ((max by (cliente, host) (probe_success{externo=\"sim\"}) == 1) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150))) * 0 + 1, \"item\", \"$1\", \"host\", \"(.*)\"))",
         "instant": true,
         "intervalMs": 1000,
         "maxDataPoints": 43200,

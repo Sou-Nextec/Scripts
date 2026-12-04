@@ -1,0 +1,96 @@
+{
+  "uid": "nx-central-sem-sonda-externa",
+  "orgID": 1,
+  "folderUID": "nextec-alertas",
+  "ruleGroup": "Disponibilidade",
+  "title": "Central sem sonda externa",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+      },
+      "datasourceUid": "prometheus_nextec",
+      "model": {
+        "editorMode": "code",
+        "expr": "label_replace(label_replace(label_replace(vector(1) unless on() max((probe_success{origem=\"controle_externo\"} == 1) and (time() - timestamp(probe_success{origem=\"controle_externo\"}) < 150)), \"cliente\", \"nextec\", \"\", \"\"), \"host\", \"nxt-srv-app01\", \"\", \"\"), \"item\", \"sonda_externa\", \"\", \"\")",
+        "instant": true,
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "range": false,
+        "refId": "A"
+      }
+    },
+    {
+      "refId": "B",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "expression": "A",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "reducer": "last",
+        "refId": "B",
+        "settings": {
+          "mode": "dropNN"
+        },
+        "type": "reduce"
+      }
+    },
+    {
+      "refId": "C",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [
+                0
+              ],
+              "type": "gt"
+            }
+          }
+        ],
+        "expression": "B",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "refId": "C",
+        "type": "threshold"
+      }
+    }
+  ],
+  "noDataState": "OK",
+  "execErrState": "Error",
+  "for": "5m",
+  "keep_firing_for": "0s",
+  "annotations": {
+    "__dashboardUid__": "nextec-servicos",
+    "__panelId__": "12",
+    "acao": "Conferir o proxy de saída e a internet da central (NXT-SRV-APP01). Enquanto não houver controle externo com sucesso recente, os alertas de site fora e de site inacessível só de fora ficam suspensos.",
+    "chave": "Central sem sonda externa|{{ $labels.cliente }}|{{ $labels.host }}|{{ $labels.item }}",
+    "description": "Nenhuma sonda de controle externo (Google e Cloudflare) teve sucesso nos últimos 150 segundos, ou elas pararam de emitir amostras. Sem isso a central não mede sites pela internet e as falhas externas não são usadas para declarar site fora.",
+    "link": "https://noc.nex.tec.br/d/nextec-servicos/nextec-7c-servicos-monitorados",
+    "summary": "{{ $labels.host }} ({{ $labels.cliente }}): central sem sonda externa"
+  },
+  "labels": {
+    "categoria": "Disponibilidade",
+    "natureza": "estado",
+    "nivel": "Aviso",
+    "severity": "info"
+  },
+  "isPaused": false,
+  "notification_settings": null,
+  "record": null
+}

@@ -41,7 +41,8 @@ class EnderecoPublico(unittest.TestCase):
         for e in casos:
             familia = socket.AF_INET6 if ":" in e else socket.AF_INET
             with mock.patch("socket.getaddrinfo", return_value=[(familia, socket.SOCK_STREAM, 6, "", (e, 0))]):
-                self.assertEqual(g.resolver_publico("exemplo.com.br"), p.endereco_publico(e), e)
+                esperado = g.PUBLICO if p.endereco_publico(e) else g.NAO_PUBLICO
+                self.assertEqual(g.classificar_dns("exemplo.com.br"), esperado, e)
 
 
 class SepararDestino(unittest.TestCase):

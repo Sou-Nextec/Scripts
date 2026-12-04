@@ -13,10 +13,12 @@ Também inclui duas sondas de controle (origem="controle_externo", sem rótulo
 cliente) que dizem se a própria central está com internet. As regras de alerta
 só confiam na sonda externa quando o controle está bom.
 
-Segurança: só entram http e https, só nome de domínio (nunca IP) e só quando o
-domínio resolve exclusivamente para endereços públicos. Essa conferência é só um
-filtro: o blackbox da central sai pelo proxy-saida-publica.py, que barra destino não
-público na hora de conectar, inclusive nos redirecionamentos.
+Segurança: só entram http e https e só nome de domínio (nunca IP). O DNS é só um
+filtro: o domínio que responde com endereço não público fica de fora, mas falha de
+DNS (NXDOMAIN, timeout, servidor fora) NÃO tira o site da lista, porque é justamente
+a falha que a sonda externa precisa registrar. Quem garante o destino é o
+proxy-saida-publica.py, que o blackbox da central usa em todos os módulos: ele resolve
+de novo na hora de conectar, em cada redirecionamento, e barra destino não público.
 """
 import argparse
 import ipaddress
@@ -75,28 +77,36 @@ def endereco_publico(texto):
     return ip.is_global
 
 
-def resolver_publico(dominio):
-    """True quando o domínio resolve e todos os endereços são públicos.
+PUBLICO = "publico"
+NAO_PUBLICO = "nao_publico"
+INDISPONIVEL = "indisponivel"
 
-    É só um filtro na hora de montar a lista. Quem garante o destino na hora de conectar
-    (DNS que muda, redirect) é o proxy-saida-publica.py, usado por todos os módulos do blackbox.
+
+def classificar_dns(dominio):
+    """Classifica o que o DNS diz do domínio: PUBLICO, NAO_PUBLICO ou INDISPONIVEL.
+
+    NAO_PUBLICO é só quando o DNS respondeu e algum endereço não é público. Sem resposta
+    útil (NXDOMAIN, timeout, lista vazia) é INDISPONIVEL: o site continua na lista para a
+    sonda externa tentar medir e registrar a falha. É só um filtro na hora de montar a lista;
+    o destino de verdade é conferido pelo proxy-saida-publica.py na hora de conectar.
     """
     try:
         infos = socket.getaddrinfo(dominio, None, proto=socket.IPPROTO_TCP)
     except OSError:
-        return False
+        return INDISPONIVEL
     enderecos = {i[4][0] for i in infos}
     if not enderecos:
-        return False
-    return all(endereco_publico(e) for e in enderecos)
+        return INDISPONIVEL
+    return PUBLICO if all(endereco_publico(e) for e in enderecos) else NAO_PUBLICO
 
 
 def montar_alvo(rotulos, resolver=None):
     """Converte os rótulos de uma sonda interna em um alvo externo.
 
-    Devolve (alvo, None) ou (None, motivo).
+    Devolve (alvo, None) ou (None, motivo). O resolvedor devolve PUBLICO, NAO_PUBLICO ou
+    INDISPONIVEL; só NAO_PUBLICO descarta.
     """
-    resolver = resolver or resolver_publico
+    resolver = resolver or classificar_dns
     cliente = rotulos.get("cliente", "")
     host = rotulos.get("host", "")
     dominio = rotulos.get("dominio", "").strip().lower()
@@ -118,8 +128,8 @@ def montar_alvo(rotulos, resolver=None):
         return None, "caminho inválido"
     if modulo not in MODULOS_HTTP:
         return None, "módulo não é HTTP"
-    if not resolver(dominio):
-        return None, "domínio não resolve para endereço público"
+    if resolver(dominio) == NAO_PUBLICO:
+        return None, "domínio resolve para endereço não público"
     ambiente = rotulos.get("ambiente", "producao")
     criticidade = rotulos.get("criticidade", "medio")
     alvo = {

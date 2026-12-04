@@ -14,7 +14,7 @@ spec.loader.exec_module(g)
 
 
 def sempre_publico(_dominio):
-    return True
+    return g.PUBLICO
 
 
 def base(**extra):
@@ -90,10 +90,25 @@ class MontarAlvo(unittest.TestCase):
         self.assertIsNone(g.montar_alvo(base(host='a"b'), sempre_publico)[0])
         self.assertIsNone(g.montar_alvo(base(host=""), sempre_publico)[0])
 
-    def test_dominio_que_nao_resolve_publico_e_descartado(self):
-        alvo, motivo = g.montar_alvo(base(), lambda _d: False)
+    def test_dominio_que_resolve_para_endereco_nao_publico_e_descartado(self):
+        alvo, motivo = g.montar_alvo(base(), lambda _d: g.NAO_PUBLICO)
         self.assertIsNone(alvo)
-        self.assertIn("público", motivo)
+        self.assertIn("não público", motivo)
+
+    def test_dns_indisponivel_nao_tira_o_site_da_lista(self):
+        # A sonda externa precisa continuar tentando para registrar a falha do site.
+        alvo, motivo = g.montar_alvo(base(), lambda _d: g.INDISPONIVEL)
+        self.assertIsNone(motivo)
+        self.assertEqual(alvo["url"], "https://cartoriobruno.not.br")
+        self.assertEqual(alvo["rotulos"]["origem"], "blackbox_externo")
+
+    def test_dns_indisponivel_mantem_as_outras_validacoes(self):
+        indisponivel = lambda _d: g.INDISPONIVEL  # noqa: E731
+        self.assertIsNone(g.montar_alvo(base(dominio="10.0.0.5"), indisponivel)[0])
+        self.assertIsNone(g.montar_alvo(base(dominio="servidor.local"), indisponivel)[0])
+        self.assertIsNone(g.montar_alvo(base(esquema="ftp"), indisponivel)[0])
+        self.assertIsNone(g.montar_alvo(base(caminho="//evil.com"), indisponivel)[0])
+        self.assertIsNone(g.montar_alvo(base(modulo="icmp"), indisponivel)[0])
 
     def test_ambiente_e_criticidade_invalidos_caem_no_padrao(self):
         alvo, _ = g.montar_alvo(base(ambiente="x", criticidade="y"), sempre_publico)
@@ -161,27 +176,80 @@ class SelecionarAtuais(unittest.TestCase):
         self.assertNotIn('externo="sim"', g.CONSULTA)
 
 
-class ResolverPublico(unittest.TestCase):
+class ClassificarDns(unittest.TestCase):
     def _resolve(self, enderecos):
         infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (e, 0)) for e in enderecos]
         return mock.patch("socket.getaddrinfo", return_value=infos)
 
     def test_publico(self):
         with self._resolve(["8.8.8.8", "1.1.1.1"]):
-            self.assertTrue(g.resolver_publico("exemplo.com.br"))
+            self.assertEqual(g.classificar_dns("exemplo.com.br"), g.PUBLICO)
 
     def test_privado_loopback_e_link_local(self):
         for e in ("192.168.0.8", "10.1.2.3", "172.29.0.20", "127.0.0.1", "169.254.169.254", "100.64.0.1"):
             with self._resolve([e]):
-                self.assertFalse(g.resolver_publico("exemplo.com.br"), e)
+                self.assertEqual(g.classificar_dns("exemplo.com.br"), g.NAO_PUBLICO, e)
 
-    def test_misto_e_recusado(self):
+    def test_misto_e_nao_publico(self):
         with self._resolve(["8.8.8.8", "192.168.0.1"]):
-            self.assertFalse(g.resolver_publico("exemplo.com.br"))
+            self.assertEqual(g.classificar_dns("exemplo.com.br"), g.NAO_PUBLICO)
 
-    def test_falha_de_dns(self):
-        with mock.patch("socket.getaddrinfo", side_effect=socket.gaierror):
-            self.assertFalse(g.resolver_publico("exemplo.com.br"))
+    def test_falha_de_dns_e_indisponivel_e_nao_descarte(self):
+        for erro in (socket.gaierror(socket.EAI_NONAME, "NXDOMAIN"), socket.gaierror(socket.EAI_AGAIN, "timeout"),
+                     socket.timeout("sem resposta"), OSError("rede fora")):
+            with mock.patch("socket.getaddrinfo", side_effect=erro):
+                self.assertEqual(g.classificar_dns("exemplo.com.br"), g.INDISPONIVEL, repr(erro))
+
+    def test_resposta_vazia_e_indisponivel(self):
+        with mock.patch("socket.getaddrinfo", return_value=[]):
+            self.assertEqual(g.classificar_dns("exemplo.com.br"), g.INDISPONIVEL)
+
+
+class ListaDuranteFalhaDeDns(unittest.TestCase):
+    """Do Prometheus ao arquivo de alvos, com o DNS de verdade falhando."""
+
+    def _gerar(self, amostras, erro_dns):
+        with tempfile.TemporaryDirectory() as pasta:
+            destino = os.path.join(pasta, "sites.yml")
+            with mock.patch.object(g, "consultar", return_value=amostras), \
+                    mock.patch("socket.getaddrinfo", side_effect=erro_dns):
+                self.assertEqual(g.principal(["--saida", destino]), 0)
+            with open(destino, encoding="utf-8") as f:
+                return f.read()
+
+    def test_site_elegivel_fica_no_arquivo_com_nxdomain(self):
+        texto = self._gerar([(base(externo="sim"), 100.0)], socket.gaierror(socket.EAI_NONAME, "NXDOMAIN"))
+        self.assertIn('- "https://cartoriobruno.not.br"', texto)
+        self.assertIn('origem: "blackbox_externo"', texto)
+
+    def test_site_elegivel_fica_no_arquivo_com_dns_fora(self):
+        texto = self._gerar([(base(externo="sim"), 100.0)], socket.gaierror(socket.EAI_AGAIN, "timeout"))
+        self.assertIn('- "https://cartoriobruno.not.br"', texto)
+
+    def test_opt_out_mais_recente_continua_removendo_o_alvo(self):
+        amostras = [(base(externo="sim"), 100.0), (base(), 130.0)]
+        texto = self._gerar(amostras, socket.gaierror(socket.EAI_NONAME, "NXDOMAIN"))
+        self.assertNotIn("cartoriobruno.not.br", texto)
+        self.assertIn("controle_google", texto)
+
+    def test_validacoes_continuam_valendo_com_dns_fora(self):
+        amostras = [(base(externo="sim", dominio="10.0.0.5"), 100.0),
+                    (base(externo="sim", host="outro_site", esquema="ftp"), 100.0),
+                    (base(externo="sim", host="terceiro_site", dominio="srv.local"), 100.0)]
+        texto = self._gerar(amostras, socket.gaierror(socket.EAI_NONAME, "NXDOMAIN"))
+        self.assertNotIn("10.0.0.5", texto)
+        self.assertNotIn("ftp://", texto)
+        self.assertNotIn("srv.local", texto)
+
+    def test_dns_que_responde_privado_continua_fora_da_lista(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            destino = os.path.join(pasta, "sites.yml")
+            info = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.1.2.3", 0))]
+            with mock.patch.object(g, "consultar", return_value=[(base(externo="sim"), 100.0)]), \
+                    mock.patch("socket.getaddrinfo", return_value=info):
+                g.principal(["--saida", destino])
+            with open(destino, encoding="utf-8") as f:
+                self.assertNotIn("cartoriobruno.not.br", f.read())
 
 
 class Saida(unittest.TestCase):
@@ -226,7 +294,7 @@ class Saida(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             destino = os.path.join(pasta, "sites.yml")
             with mock.patch.object(g, "consultar", return_value=[(base(externo="sim"), 100.0)]), \
-                    mock.patch.object(g, "resolver_publico", return_value=True):
+                    mock.patch.object(g, "classificar_dns", return_value=g.PUBLICO):
                 self.assertEqual(g.principal(["--saida", destino]), 0)
             with open(destino, encoding="utf-8") as f:
                 texto = f.read()
