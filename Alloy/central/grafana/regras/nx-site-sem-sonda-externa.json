@@ -1,0 +1,96 @@
+{
+  "uid": "nx-site-sem-sonda-externa",
+  "orgID": 1,
+  "folderUID": "nextec-alertas",
+  "ruleGroup": "Disponibilidade",
+  "title": "Site sem sonda externa",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+      },
+      "datasourceUid": "prometheus_nextec",
+      "model": {
+        "editorMode": "code",
+        "expr": "max by (cliente, host, item) (label_replace((((((max by (cliente, host) (probe_success{externo=\"sim\"}) >= 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150)) unless on(cliente, host) max by (cliente, host) (last_over_time(probe_success{origem=\"blackbox_externo\"}[15m])))) * 0 + 1), \"item\", \"$1\", \"host\", \"(.*)\"))",
+        "instant": true,
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "range": false,
+        "refId": "A"
+      }
+    },
+    {
+      "refId": "B",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "expression": "A",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "reducer": "last",
+        "refId": "B",
+        "settings": {
+          "mode": "dropNN"
+        },
+        "type": "reduce"
+      }
+    },
+    {
+      "refId": "C",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [
+                0
+              ],
+              "type": "gt"
+            }
+          }
+        ],
+        "expression": "B",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "refId": "C",
+        "type": "threshold"
+      }
+    }
+  ],
+  "noDataState": "OK",
+  "execErrState": "Error",
+  "for": "5m",
+  "keep_firing_for": "0s",
+  "annotations": {
+    "__dashboardUid__": "nextec-servicos",
+    "__panelId__": "12",
+    "acao": "Conferir se o endereço do site é público e HTTP ou HTTPS e se a central está medindo; sem a sonda de fora, o alerta de site fora não dispara.",
+    "chave": "Site sem sonda externa|{{ $labels.cliente }}|{{ $labels.host }}|{{ $labels.item }}",
+    "description": "O site está marcado para ser medido por fora, mas a central não tem medição dele nos últimos 15 minutos. Enquanto isso, só a sonda do cliente vigia o site.",
+    "link": "https://noc.nex.tec.br/d/nextec-servicos/nextec-7c-servicos-monitorados?var-cliente={{ $labels.cliente }}&var-servico={{ $labels.item }}",
+    "summary": "{{ $labels.cliente }}: site {{ $labels.host }} sem sonda externa"
+  },
+  "labels": {
+    "categoria": "Disponibilidade",
+    "natureza": "estado",
+    "nivel": "Aviso",
+    "severity": "info"
+  },
+  "isPaused": false,
+  "notification_settings": null,
+  "record": null
+}

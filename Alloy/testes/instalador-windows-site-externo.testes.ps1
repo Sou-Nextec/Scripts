@@ -52,10 +52,11 @@ $casos = [ordered]@{
     'https://cartoriobruno.not.br'            = 'https|cartoriobruno.not.br|'
     'https://CartorioBruno.not.br/'           = 'https|cartoriobruno.not.br|'
     'http://exemplo.com.br/login'             = 'http|exemplo.com.br|/login'
-    'exemplo.com.br'                          = 'https|exemplo.com.br|'
+    'exemplo.com.br'                          = 'http|exemplo.com.br|'
     'https://exemplo.com.br/busca?q=a&p=2'    = 'https|exemplo.com.br|/busca?q=a&p=2'
     'https://exemplo.com.br?tenant=7'         = 'https|exemplo.com.br|/?tenant=7'
     'https://exemplo.com.br/app/#/entrada'    = 'https|exemplo.com.br|/app/'
+    'exemplo.com.br/entrar?x=1'               = 'http|exemplo.com.br|/entrar?x=1'
 }
 foreach ($k in $casos.Keys) {
     $p = Get-SiteExternoPartes -Address $k -Module 'http_2xx_content'

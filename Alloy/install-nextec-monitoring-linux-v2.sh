@@ -4392,7 +4392,7 @@ site_externo_partes() {
     https://*) SITE_ESQUEMA=https; rest="${addr#https://}";;
     http://*)  SITE_ESQUEMA=http;  rest="${addr#http://}";;
     *://*)     return 1;;
-    *)         SITE_ESQUEMA=https; rest="$addr";;
+    *)         SITE_ESQUEMA=http;  rest="$addr";;   # sem esquema o Blackbox testa em http: a sonda de fora faz igual
   esac
   SITE_DOMINIO="${rest%%[/?#]*}"
   SITE_CAMINHO="${rest#"$SITE_DOMINIO"}"

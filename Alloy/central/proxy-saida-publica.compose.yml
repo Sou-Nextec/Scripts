@@ -1,0 +1,26 @@
+# Trecho do compose da stack prod_monitoramento (NXT-SRV-APP01): proxy de saída da sonda externa.
+# Fica em /opt/stacks/app01/monitoramento/docker-compose.yml, ao lado do alloy_nextec.
+# Regras da stack: nenhuma porta publicada (sem "ports:"), imagem com versão fixa, usuário sem privilégio.
+# O script é copiado para /opt/monitoramento/aplicacoes/proxy-saida/proxy-saida-publica.py (somente leitura).
+# O nome do serviço e a porta precisam bater com o proxy_url de externos-blackbox.yml.
+services:
+  proxy_saida_nextec:
+    image: python:3.12.8-slim
+    container_name: proxy_saida_nextec
+    restart: unless-stopped
+    user: "65534:65534"
+    command: ["python", "-I", "/app/proxy-saida-publica.py", "--escutar", "0.0.0.0:3128"]
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /opt/monitoramento/aplicacoes/proxy-saida/proxy-saida-publica.py:/app/proxy-saida-publica.py:ro
+    networks:
+      - monitoramento_interno
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

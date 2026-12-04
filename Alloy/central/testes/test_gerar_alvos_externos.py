@@ -19,7 +19,7 @@ def sempre_publico(_dominio):
 
 def base(**extra):
     r = {"cliente": "cartorio_bruno_quintiliano", "host": "site_cartorio_bruno",
-         "dominio": "cartoriobruno.not.br", "ambiente": "producao", "criticidade": "medio"}
+         "dominio": "cartoriobruno.not.br", "esquema": "https", "ambiente": "producao", "criticidade": "medio"}
     r.update(extra)
     return r
 
@@ -34,6 +34,12 @@ class MontarAlvo(unittest.TestCase):
         self.assertEqual(alvo["rotulos"]["local"], "internet")
         self.assertEqual(alvo["rotulos"]["tipo"], "site")
         self.assertEqual(alvo["rotulos"]["host"], "site_cartorio_bruno")
+
+    def test_sem_esquema_a_sonda_de_fora_usa_http_como_o_blackbox_do_cliente(self):
+        rotulos = base()
+        del rotulos["esquema"]
+        alvo, _ = g.montar_alvo(rotulos, sempre_publico)
+        self.assertEqual(alvo["url"], "http://cartoriobruno.not.br")
 
     def test_esquema_http_e_caminho(self):
         alvo, _ = g.montar_alvo(base(esquema="http", caminho="/login"), sempre_publico)
@@ -117,6 +123,44 @@ class MontarAlvos(unittest.TestCase):
         self.assertEqual(descartes[0][:2], ("cartorio_bruno_quintiliano", "site_cartorio_bruno"))
 
 
+class SelecionarAtuais(unittest.TestCase):
+    def test_so_entra_quem_esta_com_externo_sim(self):
+        atuais = g.selecionar_atuais([(base(externo="sim"), 100.0), (base(host="outro"), 100.0)])
+        self.assertEqual([r["host"] for r in atuais], ["site_cartorio_bruno"])
+
+    def test_opt_out_mais_recente_tira_o_site_da_lista(self):
+        # A série antiga (externo="sim") ainda está na janela de 15 min; a nova, sem o rótulo, vale.
+        atuais = g.selecionar_atuais([(base(externo="sim"), 100.0), (base(), 130.0)])
+        self.assertEqual(atuais, [])
+
+    def test_opt_in_mais_recente_volta_para_a_lista(self):
+        atuais = g.selecionar_atuais([(base(), 100.0), (base(externo="sim"), 130.0)])
+        self.assertEqual(len(atuais), 1)
+
+    def test_troca_de_endereco_ou_modulo_fica_so_com_a_ultima(self):
+        velha = base(externo="sim", dominio="antigo.com.br", modulo="http_2xx")
+        nova = base(externo="sim", dominio="novo.com.br", modulo="http_2xx_content")
+        for ordem in ([(velha, 100.0), (nova, 130.0)], [(nova, 130.0), (velha, 100.0)]):
+            atuais = g.selecionar_atuais(ordem)
+            self.assertEqual(len(atuais), 1)
+            self.assertEqual(atuais[0]["dominio"], "novo.com.br")
+            lista, _ = g.montar_alvos(atuais, sempre_publico)
+            self.assertEqual(lista[0]["url"], "https://novo.com.br")
+            self.assertEqual(lista[0]["modulo"], "http_2xx_content")
+
+    def test_empate_de_hora_nao_mede_por_fora(self):
+        self.assertEqual(g.selecionar_atuais([(base(externo="sim"), 100.0), (base(), 100.0)]), [])
+
+    def test_clientes_diferentes_com_o_mesmo_host_nao_se_misturam(self):
+        atuais = g.selecionar_atuais([(base(cliente="c1", externo="sim"), 100.0), (base(cliente="c2", externo="sim"), 90.0)])
+        self.assertEqual(sorted(r["cliente"] for r in atuais), ["c1", "c2"])
+
+    def test_consulta_olha_todas_as_sondas_de_site_e_nao_so_o_opt_in(self):
+        self.assertIn('tipo="site"', g.CONSULTA)
+        self.assertIn('origem="blackbox"', g.CONSULTA)
+        self.assertNotIn('externo="sim"', g.CONSULTA)
+
+
 class ResolverPublico(unittest.TestCase):
     def _resolve(self, enderecos):
         infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (e, 0)) for e in enderecos]
@@ -181,7 +225,7 @@ class Saida(unittest.TestCase):
     def test_fluxo_completo_com_consulta_simulada(self):
         with tempfile.TemporaryDirectory() as pasta:
             destino = os.path.join(pasta, "sites.yml")
-            with mock.patch.object(g, "consultar", return_value=[base()]), \
+            with mock.patch.object(g, "consultar", return_value=[(base(externo="sim"), 100.0)]), \
                     mock.patch.object(g, "resolver_publico", return_value=True):
                 self.assertEqual(g.principal(["--saida", destino]), 0)
             with open(destino, encoding="utf-8") as f:
@@ -205,7 +249,8 @@ class EspelhoDosModulosTest(unittest.TestCase):
                 blocos[atual].append(linha.rstrip())
             elif re.match(r"^\S", linha) or re.match(r"^  \S", linha):
                 atual = None
-        return {k: "\n".join(x for x in v if x.strip() and not x.strip().startswith("#")) for k, v in blocos.items()}
+        # proxy_url é só da central (o cliente não usa proxy): fica fora da comparação.
+        return {k: "\n".join(x for x in v if x.strip() and not x.strip().startswith(("#", "proxy_url"))) for k, v in blocos.items()}
 
     def test_blackbox_externo_espelha_o_cliente(self):
         central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -217,6 +262,17 @@ class EspelhoDosModulosTest(unittest.TestCase):
             self.assertIn(nome, externo)
             self.assertIn(nome, cliente)
             self.assertEqual(externo[nome], cliente[nome], nome)
+
+    def test_todo_modulo_sai_pelo_proxy(self):
+        central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(central, "externos-blackbox.yml"), encoding="utf-8") as a:
+            texto = "\n".join(l for l in a.read().splitlines() if not l.lstrip().startswith("#"))
+        modulos = re.findall(r"^  (\w+):\s*$", texto, re.M)
+        self.assertEqual(sorted(modulos), ["http_2xx", "http_2xx_content", "http_2xx_ssl"])
+        self.assertEqual(texto.count('proxy_url: "http://proxy_saida_nextec:3128"'), len(modulos))
+        self.assertEqual(texto.count("proxy_url:"), len(modulos))
+        self.assertNotIn("proxy_from_environment", texto)
+        self.assertNotIn("no_proxy", texto)
 
 if __name__ == "__main__":
     unittest.main()

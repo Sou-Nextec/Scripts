@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """Gera os alvos da sonda externa de sites da central Nextec.
 
-Lê no Prometheus as sondas de site dos clientes marcadas com externo="sim"
-(rótulos dominio, esquema e caminho opcional) e grava o arquivo lido pelo
+Lê no Prometheus as sondas de site dos clientes, fica com a configuração mais
+recente de cada (cliente, host) e, das que estão marcadas com externo="sim"
+(rótulos dominio, esquema, modulo e caminho opcional), grava o arquivo lido pelo
 discovery.file do Alloy central. O Alloy da central mede esses sites por fora,
 com os mesmos rótulos (cliente, host, tipo, ambiente, criticidade) e
 origem="blackbox_externo".
@@ -13,7 +14,9 @@ cliente) que dizem se a própria central está com internet. As regras de alerta
 só confiam na sonda externa quando o controle está bom.
 
 Segurança: só entram http e https, só nome de domínio (nunca IP) e só quando o
-domínio resolve exclusivamente para endereços públicos.
+domínio resolve exclusivamente para endereços públicos. Essa conferência é só um
+filtro: o blackbox da central sai pelo proxy-saida-publica.py, que barra destino não
+público na hora de conectar, inclusive nos redirecionamentos.
 """
 import argparse
 import ipaddress
@@ -26,7 +29,11 @@ import tempfile
 import urllib.parse
 import urllib.request
 
-CONSULTA = 'last_over_time(probe_success{externo="sim"}[15m])'
+# Hora da última amostra de cada sonda interna de site (opt-in ou não). A configuração
+# atual de cada (cliente, host) é a de amostra mais recente; só então vale o externo="sim".
+# Assim, quem desligou a medição por fora ou trocou endereço ou módulo não fica na lista
+# pela série antiga, que ainda aparece na janela de 15 minutos.
+CONSULTA = 'max_over_time(timestamp(probe_success{origem="blackbox",tipo="site",cliente=~".+"})[15m:15s])'
 # Mesmos módulos HTTP dos instaladores: a sonda de fora mede igual à de dentro.
 MODULOS_HTTP = ("http_2xx", "http_2xx_ssl", "http_2xx_content")
 MODULO_PADRAO = "http_2xx"
@@ -48,8 +55,32 @@ RE_DOMINIO = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[
 RE_CAMINHO = re.compile(r"^/(?!/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,200}(\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]{0,200})?$")
 
 
+# Mesma regra do proxy-saida-publica.py (um teste confere que as duas decidem igual).
+REDES_V6_BLOQUEADAS = tuple(ipaddress.ip_network(r) for r in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32"))
+
+
+def endereco_publico(texto):
+    """True só para endereço IP alcançável na internet pública."""
+    try:
+        ip = ipaddress.ip_address(str(texto).split("%")[0])
+    except ValueError:
+        return False
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in rede for rede in REDES_V6_BLOQUEADAS):
+            return False
+    if ip.is_multicast or ip.is_reserved or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_private:
+        return False
+    return ip.is_global
+
+
 def resolver_publico(dominio):
-    """True quando o domínio resolve e todos os endereços são públicos."""
+    """True quando o domínio resolve e todos os endereços são públicos.
+
+    É só um filtro na hora de montar a lista. Quem garante o destino na hora de conectar
+    (DNS que muda, redirect) é o proxy-saida-publica.py, usado por todos os módulos do blackbox.
+    """
     try:
         infos = socket.getaddrinfo(dominio, None, proto=socket.IPPROTO_TCP)
     except OSError:
@@ -57,24 +88,20 @@ def resolver_publico(dominio):
     enderecos = {i[4][0] for i in infos}
     if not enderecos:
         return False
-    for e in enderecos:
-        try:
-            if not ipaddress.ip_address(e.split("%")[0]).is_global:
-                return False
-        except ValueError:
-            return False
-    return True
+    return all(endereco_publico(e) for e in enderecos)
 
 
-def montar_alvo(rotulos, resolver=resolver_publico):
+def montar_alvo(rotulos, resolver=None):
     """Converte os rótulos de uma sonda interna em um alvo externo.
 
     Devolve (alvo, None) ou (None, motivo).
     """
+    resolver = resolver or resolver_publico
     cliente = rotulos.get("cliente", "")
     host = rotulos.get("host", "")
     dominio = rotulos.get("dominio", "").strip().lower()
-    esquema = rotulos.get("esquema", "https").strip().lower() or "https"
+    # Sem esquema o Blackbox do cliente testa em http: a sonda de fora faz igual.
+    esquema = rotulos.get("esquema", "http").strip().lower() or "http"
     caminho = rotulos.get("caminho", "")
     modulo = rotulos.get("modulo", "").strip() or MODULO_PADRAO
     if not RE_SLUG.match(cliente):
@@ -113,7 +140,22 @@ def montar_alvo(rotulos, resolver=resolver_publico):
     return alvo, None
 
 
-def montar_alvos(series, resolver=resolver_publico):
+def selecionar_atuais(amostras):
+    """Da lista de (rótulos, hora da última amostra), devolve os rótulos da configuração
+    mais recente de cada (cliente, host) que está com externo="sim".
+
+    Empate de hora: vale a que não pede medição por fora (o lado conservador).
+    """
+    atual = {}
+    for rotulos, hora in amostras:
+        chave = (rotulos.get("cliente", ""), rotulos.get("host", ""))
+        ordem = (hora, rotulos.get("externo") != "sim")
+        if chave not in atual or ordem > atual[chave][0]:
+            atual[chave] = (ordem, rotulos)
+    return [atual[k][1] for k in sorted(atual) if atual[k][1].get("externo") == "sim"]
+
+
+def montar_alvos(series, resolver=None):
     """Monta a lista final de alvos (ordenada, sem duplicados) e os descartes."""
     alvos = {}
     descartes = []
@@ -168,7 +210,7 @@ def consultar(prometheus):
         dados = json.load(resp)
     if dados.get("status") != "success":
         raise RuntimeError("consulta recusada pelo Prometheus")
-    return [r["metric"] for r in dados["data"]["result"]]
+    return [(r["metric"], float(r["value"][1])) for r in dados["data"]["result"]]
 
 
 def gravar_se_mudou(caminho, conteudo):
@@ -201,7 +243,7 @@ def principal(argv=None):
     ap.add_argument("--simular", action="store_true", help="mostra o resultado sem gravar")
     args = ap.parse_args(argv)
     try:
-        series = consultar(args.prometheus)
+        series = selecionar_atuais(consultar(args.prometheus))
     except Exception as erro:  # mantém o arquivo atual se o Prometheus falhar
         print("ERRO: não consegui consultar o Prometheus: {}".format(erro), file=sys.stderr)
         return 2

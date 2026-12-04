@@ -1,11 +1,16 @@
-# Módulos HTTP da sonda externa da central: cópia exata dos módulos do instalador Linux (write_blackbox_config).
-# Se mudar um lado, mudar o outro: o teste test_blackbox_externo_espelha_o_cliente confere.
+# Módulos HTTP da sonda externa da central: cópia dos módulos do instalador Linux (write_blackbox_config),
+# mais o proxy_url. Se mudar um lado, mudar o outro: o teste test_blackbox_externo_espelha_o_cliente confere.
+#
+# proxy_url: todo teste sai pelo proxy-saida-publica.py, que só conecta em endereço público (80 e 443),
+# inclusive nos redirecionamentos. Sem ele o exporter resolveria o nome de novo e poderia alcançar a
+# rede interna da central. Módulo novo precisa do proxy_url (o teste test_todo_modulo_sai_pelo_proxy confere).
 modules:
   http_2xx:
     prober: http
     timeout: 8s
     http:
       preferred_ip_protocol: ip4
+      proxy_url: "http://proxy_saida_nextec:3128"
       follow_redirects: true
 
   http_2xx_ssl:
@@ -13,6 +18,7 @@ modules:
     timeout: 10s
     http:
       preferred_ip_protocol: ip4
+      proxy_url: "http://proxy_saida_nextec:3128"
       follow_redirects: true
       fail_if_not_ssl: true
       tls_config:
@@ -23,6 +29,7 @@ modules:
     timeout: 10s
     http:
       preferred_ip_protocol: ip4
+      proxy_url: "http://proxy_saida_nextec:3128"
       follow_redirects: true
       fail_if_body_matches_regexp:
         - "(?i)há um erro crítico"

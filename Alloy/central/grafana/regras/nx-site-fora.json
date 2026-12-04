@@ -17,7 +17,7 @@
       "datasourceUid": "prometheus_nextec",
       "model": {
         "editorMode": "code",
-        "expr": "max by (cliente, host, item) (label_replace(((((max by (cliente, host) (probe_success{externo=\"sim\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150)) and on(cliente, host) (((max by (cliente, host) (probe_success{origem=\"blackbox_externo\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{origem=\"blackbox_externo\"})) < 150)) and on() (max(probe_success{origem=\"controle_externo\"}) == 1))) or (((max by (cliente, host) (probe_success{externo=\"sim\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150)) unless on(cliente, host) max by (cliente, host) (last_over_time(probe_success{origem=\"blackbox_externo\"}[15m])))) * 0 + 1, \"item\", \"$1\", \"host\", \"(.*)\"))",
+        "expr": "max by (cliente, host, item) (label_replace(((((max by (cliente, host) (probe_success{externo=\"sim\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150)) and on(cliente, host) (((max by (cliente, host) (probe_success{origem=\"blackbox_externo\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{origem=\"blackbox_externo\"})) < 150)) and on() (max(probe_success{origem=\"controle_externo\"}) == 1))) * 0 + 1), \"item\", \"$1\", \"host\", \"(.*)\"))",
         "instant": true,
         "intervalMs": 1000,
         "maxDataPoints": 43200,
@@ -81,7 +81,7 @@
     "__panelId__": "12",
     "acao": "Confirmar com o cliente e verificar o provedor do site e o domínio.",
     "chave": "Site fora|{{ $labels.cliente }}|{{ $labels.host }}|{{ $labels.item }}",
-    "description": "O site não responde pela rede do cliente nem pela internet (medido pela Nextec).",
+    "description": "O site não responde pela rede do cliente nem pela internet (medido pela Nextec). Só dispara com a sonda externa medindo e falhando.",
     "link": "https://noc.nex.tec.br/d/nextec-servicos/nextec-7c-servicos-monitorados?var-cliente={{ $labels.cliente }}&var-servico={{ $labels.item }}",
     "summary": "{{ $labels.cliente }}: site {{ $labels.host }} fora"
   },

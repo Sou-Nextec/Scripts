@@ -3,9 +3,10 @@
 """Aplica no Grafana do NOC as regras de alerta versionadas em regras/*.json.
 
 Regras do monitoramento duplo de sites (Alloy 2.18.0 / Windows 2.32.0):
-  nx-site-fora                    Alerta, só com a sonda interna e a externa fora
+  nx-site-fora                    Alerta, só com a sonda interna e a externa fora (externa medindo e falhando)
   nx-site-inacessivel-so-dentro   Aviso, só a sonda interna fora
   nx-site-inacessivel-so-fora     Aviso, só a sonda externa fora
+  nx-site-sem-sonda-externa       Aviso, site marcado para medir por fora sem medição da central
   nx-servico-monitorado-fora      ajustada para ignorar o que é medido de fora
   nx-servico-monitorado-lento     ajustada para ignorar o que é medido de fora
 

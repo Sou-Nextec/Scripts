@@ -43,7 +43,7 @@ class SiteExternoPartes(unittest.TestCase):
             "https://exemplo.com.br/busca?q=a&p=2": "ok|https|exemplo.com.br|/busca?q=a&p=2",
             "https://exemplo.com.br?tenant=7": "ok|https|exemplo.com.br|/?tenant=7",
             "https://exemplo.com.br/app/#/entrada": "ok|https|exemplo.com.br|/app/",
-            "exemplo.com.br": "ok|https|exemplo.com.br|",
+            "exemplo.com.br": "ok|http|exemplo.com.br|",
             "https://a.exemplo.com.br/app/v1": "ok|https|a.exemplo.com.br|/app/v1",
         }
         for addr, esperado in casos.items():
@@ -62,7 +62,7 @@ class SiteExternoPartes(unittest.TestCase):
     def test_o_que_o_instalador_emite_a_central_aceita_e_monta_a_mesma_url(self):
         publico = lambda _d: True
         for addr, url in (("https://cartoriobruno.not.br", "https://cartoriobruno.not.br"),
-                          ("exemplo.com.br/login", "https://exemplo.com.br/login"),
+                          ("exemplo.com.br/login", "http://exemplo.com.br/login"),
                           ("http://exemplo.com.br/busca?q=a&p=2", "http://exemplo.com.br/busca?q=a&p=2"),
                           ("https://exemplo.com.br?tenant=7", "https://exemplo.com.br/?tenant=7")):
             ok, esquema, dominio, caminho = no_bash(addr).split("|")
@@ -73,6 +73,13 @@ class SiteExternoPartes(unittest.TestCase):
             alvo, motivo = g.montar_alvo(rotulos, publico)
             self.assertIsNotNone(alvo, "%s: %s" % (addr, motivo))
             self.assertEqual(alvo["url"], url, addr)
+
+    def test_host_sem_esquema_fica_em_http_como_o_blackbox(self):
+        # O Blackbox do cliente completa "exemplo.com.br" com http://; a sonda de fora tem que medir o mesmo endereço.
+        self.assertEqual(no_bash("exemplo.com.br"), "ok|http|exemplo.com.br|")
+        self.assertEqual(no_bash("exemplo.com.br/entrar?x=1"), "ok|http|exemplo.com.br|/entrar?x=1")
+        alvo, _ = g.montar_alvo({"cliente": "c1", "host": "site", "dominio": "exemplo.com.br"}, lambda _d: True)
+        self.assertEqual(alvo["url"], "http://exemplo.com.br")
 
     def test_instalador_emite_o_modulo_do_teste(self):
         with open(INSTALADOR, encoding="utf-8") as arq:

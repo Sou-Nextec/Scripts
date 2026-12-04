@@ -14,7 +14,7 @@ a = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(a)
 
 UIDS = {"nx-servico-monitorado-fora", "nx-servico-monitorado-lento", "nx-site-fora",
-        "nx-site-inacessivel-so-dentro", "nx-site-inacessivel-so-fora"}
+        "nx-site-inacessivel-so-dentro", "nx-site-inacessivel-so-fora", "nx-site-sem-sonda-externa"}
 
 
 class Resposta:
@@ -46,7 +46,7 @@ class RegrasVersionadasTest(unittest.TestCase):
     def setUp(self):
         self.regras = {r["uid"]: r for r in a.carregar_regras()}
 
-    def test_as_cinco_regras_estao_no_repositorio(self):
+    def test_as_seis_regras_estao_no_repositorio(self):
         self.assertEqual(set(self.regras), UIDS)
 
     def test_pasta_grupo_e_datasource(self):
@@ -58,12 +58,12 @@ class RegrasVersionadasTest(unittest.TestCase):
     def test_aviso_so_para_um_lado_e_alerta_para_os_dois(self):
         self.assertEqual(self.regras["nx-site-fora"]["labels"]["severity"], "warning")
         self.assertEqual(self.regras["nx-site-fora"]["labels"]["nivel"], "Alerta")
-        for uid in ("nx-site-inacessivel-so-dentro", "nx-site-inacessivel-so-fora"):
+        for uid in ("nx-site-inacessivel-so-dentro", "nx-site-inacessivel-so-fora", "nx-site-sem-sonda-externa"):
             self.assertEqual(self.regras[uid]["labels"]["nivel"], "Aviso", uid)
             self.assertEqual(self.regras[uid]["labels"]["severity"], "info", uid)
 
     def test_for_de_5_minutos_nas_regras_de_site(self):
-        for uid in ("nx-site-fora", "nx-site-inacessivel-so-dentro", "nx-site-inacessivel-so-fora"):
+        for uid in ("nx-site-fora", "nx-site-inacessivel-so-dentro", "nx-site-inacessivel-so-fora", "nx-site-sem-sonda-externa"):
             self.assertEqual(self.regras[uid]["for"], "5m", uid)
 
     def test_regras_gerais_ignoram_o_que_e_medido_de_fora(self):
@@ -75,6 +75,32 @@ class RegrasVersionadasTest(unittest.TestCase):
         texto = json.dumps(self.regras["nx-site-fora"]["data"])
         self.assertIn("blackbox_externo", texto)
         self.assertIn('externo=\\"sim\\"', texto)
+
+    def test_site_fora_nao_dispara_sem_a_sonda_externa_medindo(self):
+        # Sem amostra externa (site recusado pelo gerador, sonda que não subiu) a sonda interna sozinha não vira "Site fora".
+        expr = self.regras["nx-site-fora"]["data"][0]["model"]["expr"]
+        self.assertNotIn("unless", expr)
+        self.assertNotIn(" or ", expr)
+        self.assertNotIn("last_over_time", expr)
+        self.assertIn("controle_externo", expr)
+        self.assertEqual(expr.count("blackbox_externo"), 2)
+
+    def test_cobertura_externa_ausente_e_um_aviso_a_parte(self):
+        regra = self.regras["nx-site-sem-sonda-externa"]
+        expr = regra["data"][0]["model"]["expr"]
+        self.assertIn("unless on(cliente, host)", expr)
+        self.assertIn('last_over_time(probe_success{origem=\"blackbox_externo\"}[15m])'.replace('\\"', '"'), expr)
+        self.assertEqual(regra["labels"]["natureza"], "estado")
+        self.assertNotIn("id", regra)  # regra nova: o Grafana atribui o id no POST
+
+    def test_parenteses_das_expressoes_batem(self):
+        for uid, r in self.regras.items():
+            expr = r["data"][0]["model"]["expr"]
+            nivel = 0
+            for c in expr:
+                nivel += (c == "(") - (c == ")")
+                self.assertGreaterEqual(nivel, 0, uid)
+            self.assertEqual(nivel, 0, uid)
 
     def test_toda_regra_tem_chave_para_o_chamado(self):
         for uid, r in self.regras.items():
@@ -101,7 +127,7 @@ class AplicacaoTest(unittest.TestCase):
         puts = {c[1].rsplit("/", 1)[1] for c in chamadas if c[0] == "PUT"}
         posts = [c for c in chamadas if c[0] == "POST"]
         self.assertEqual(puts, {"nx-site-fora", "nx-servico-monitorado-fora"})
-        self.assertEqual(len(posts), 3)
+        self.assertEqual(len(posts), len(UIDS) - 2)
         for c in chamadas:
             if c[0] in ("PUT", "POST"):
                 self.assertEqual(c[2].get("X-disable-provenance"), "true")

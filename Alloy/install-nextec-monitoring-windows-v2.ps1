@@ -4752,7 +4752,7 @@ function Get-SiteExternoPartes {
     $caminho = $m.Groups['resto'].Value
     if ($caminho -eq '/') { $caminho = '' }
     if ($caminho.StartsWith('?')) { $caminho = '/' + $caminho }
-    $esquema = $(if ($m.Groups['esq'].Success) { $m.Groups['esq'].Value.ToLowerInvariant() } else { 'https' })
+    $esquema = $(if ($m.Groups['esq'].Success) { $m.Groups['esq'].Value.ToLowerInvariant() } else { 'http' })   # sem esquema o Blackbox testa em http: a sonda de fora faz igual
     if ($dominio -notmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { return $null }
     if ($dominio.Length -lt 4 -or $dominio.Length -gt 253) { return $null }
     if ($dominio -match '\.(local|lan|internal|intranet|corp|home|localdomain|test|invalid|example)$') { return $null }
