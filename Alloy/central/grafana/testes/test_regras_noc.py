@@ -239,7 +239,7 @@ class ExpressoesNoPrometheusTest(unittest.TestCase):
         self._rodar({self.GOOGLE: "0x40", self.CLOUDFLARE: "0x40"}, "nx-central-sem-sonda-externa", {10: self.CENTRAL, 20: self.CENTRAL})
 
     def test_central_avisa_quando_as_amostras_somem_e_encerra_quando_um_controle_volta(self):
-        series = {self.GOOGLE: "1x10 _x10 1x20"}
+        series = {self.GOOGLE: "1x10 _x20 1x20"}
         self._rodar(series, "nx-central-sem-sonda-externa", {5: None, 9: self.CENTRAL, 14: self.CENTRAL, 18: None})
 
     def test_central_saudavel_com_um_controle_basta(self):
