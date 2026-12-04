@@ -39,7 +39,10 @@ class SiteExternoPartes(unittest.TestCase):
         casos = {
             "https://cartoriobruno.not.br": "ok|https|cartoriobruno.not.br|",
             "https://CartorioBruno.not.br/": "ok|https|cartoriobruno.not.br|",
-            "http://exemplo.com.br/login?x=1": "ok|http|exemplo.com.br|/login",
+            "http://exemplo.com.br/login?x=1": "ok|http|exemplo.com.br|/login?x=1",
+            "https://exemplo.com.br/busca?q=a&p=2": "ok|https|exemplo.com.br|/busca?q=a&p=2",
+            "https://exemplo.com.br?tenant=7": "ok|https|exemplo.com.br|/?tenant=7",
+            "https://exemplo.com.br/app/#/entrada": "ok|https|exemplo.com.br|/app/",
             "exemplo.com.br": "ok|https|exemplo.com.br|",
             "https://a.exemplo.com.br/app/v1": "ok|https|a.exemplo.com.br|/app/v1",
         }
@@ -56,17 +59,25 @@ class SiteExternoPartes(unittest.TestCase):
         for modulo in ("icmp_ipv4", "tcp_connect", "dns_udp"):
             self.assertEqual(no_bash("https://exemplo.com.br", modulo), "no", modulo)
 
-    def test_mesma_decisao_da_central(self):
+    def test_o_que_o_instalador_emite_a_central_aceita_e_monta_a_mesma_url(self):
         publico = lambda _d: True
-        for addr in ("https://cartoriobruno.not.br", "exemplo.com.br/login", "https://exemplo.com.br//x",
-                     "https://nas.lan", "https://exemplo.com.br:8443", "https://a_b.exemplo.com.br", "https://exemplo.corp/x"):
-            rest = re.sub(r"^https?://", "", addr)
-            dominio, _, caminho = rest.partition("/")
-            rotulos = {"cliente": "c1", "host": "site", "dominio": dominio.lower(), "esquema": "http" if addr.startswith("http://") else "https"}
+        for addr, url in (("https://cartoriobruno.not.br", "https://cartoriobruno.not.br"),
+                          ("exemplo.com.br/login", "https://exemplo.com.br/login"),
+                          ("http://exemplo.com.br/busca?q=a&p=2", "http://exemplo.com.br/busca?q=a&p=2"),
+                          ("https://exemplo.com.br?tenant=7", "https://exemplo.com.br/?tenant=7")):
+            ok, esquema, dominio, caminho = no_bash(addr).split("|")
+            self.assertEqual(ok, "ok", addr)
+            rotulos = {"cliente": "c1", "host": "site", "dominio": dominio, "esquema": esquema, "modulo": "http_2xx_content"}
             if caminho:
-                rotulos["caminho"] = "/" + caminho
-            alvo, _ = g.montar_alvo(rotulos, publico)
-            self.assertEqual(no_bash(addr).startswith("ok"), alvo is not None, addr)
+                rotulos["caminho"] = caminho
+            alvo, motivo = g.montar_alvo(rotulos, publico)
+            self.assertIsNotNone(alvo, "%s: %s" % (addr, motivo))
+            self.assertEqual(alvo["url"], url, addr)
+
+    def test_instalador_emite_o_modulo_do_teste(self):
+        with open(INSTALADOR, encoding="utf-8") as arq:
+            texto = arq.read()
+        self.assertIn('modulo=\\"$(alloy_escape "$bb_module")\\"', texto)
 
 
 INSTALADOR_WIN = os.path.join(RAIZ, "install-nextec-monitoring-windows-v2.ps1")
@@ -93,7 +104,8 @@ def no_powershell(addr, modulo="http_2xx_content"):
 
 @unittest.skipUnless(BASH and POWERSHELL, "bash ou powershell não encontrado")
 class MesmaDecisaoNosDoisInstaladores(unittest.TestCase):
-    ENDERECOS = ("https://cartoriobruno.not.br", "https://CartorioBruno.not.br/", "http://exemplo.com.br/login?x=1",
+    ENDERECOS = ("https://exemplo.com.br/busca?q=a&p=2", "https://exemplo.com.br?tenant=7", "https://exemplo.com.br/app/#/entrada",
+                 "https://cartoriobruno.not.br", "https://CartorioBruno.not.br/", "http://exemplo.com.br/login?x=1",
                  "exemplo.com.br", "https://a.exemplo.com.br/app/v1", "192.168.0.5", "https://10.0.0.1",
                  "https://monitor.cbq.local", "https://nas.lan:5001", "https://exemplo.com.br:8443",
                  "https://user@exemplo.com.br", "ftp://exemplo.com.br", "localhost", "https://exemplo.com.br//evil.com",

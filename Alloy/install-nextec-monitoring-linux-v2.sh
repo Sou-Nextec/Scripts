@@ -2945,7 +2945,7 @@ EOF
         # "site fora" só dispara com as duas visões fora). Itens antigos, sem o
         # 5o campo, entram como "sim" e saem com "nao".
         if [[ "$bb_type" == "site" && "${bb_ext:-sim}" != "nao" ]] && site_externo_partes "$bb_addr" "$bb_module"; then
-          bb_extra=$'\n'"      externo=\"sim\", dominio=\"${SITE_DOMINIO}\", esquema=\"${SITE_ESQUEMA}\","
+          bb_extra=$'\n'"      externo=\"sim\", dominio=\"${SITE_DOMINIO}\", esquema=\"${SITE_ESQUEMA}\", modulo=\"$(alloy_escape "$bb_module")\","
           [[ -n "$SITE_CAMINHO" ]] && bb_extra+=" caminho=\"$(alloy_escape "$SITE_CAMINHO")\","
         fi
         cat <<EOF
@@ -4396,14 +4396,15 @@ site_externo_partes() {
   esac
   SITE_DOMINIO="${rest%%[/?#]*}"
   SITE_CAMINHO="${rest#"$SITE_DOMINIO"}"
-  SITE_CAMINHO="${SITE_CAMINHO%%[?#]*}"
+  SITE_CAMINHO="${SITE_CAMINHO%%#*}"   # o fragmento não vai ao servidor; a query vai
   [[ "$SITE_CAMINHO" == "/" ]] && SITE_CAMINHO=""
+  [[ "$SITE_CAMINHO" == \?* ]] && SITE_CAMINHO="/$SITE_CAMINHO"
   SITE_DOMINIO="${SITE_DOMINIO,,}"
   if [[ "$SITE_DOMINIO" == *[@:]* ]] \
      || ! [[ "$SITE_DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] \
      || (( ${#SITE_DOMINIO} < 4 || ${#SITE_DOMINIO} > 253 )) \
      || [[ "$SITE_DOMINIO" =~ \.(local|lan|internal|intranet|corp|home|localdomain|test|invalid|example)$ ]] \
-     || [[ -n "$SITE_CAMINHO" && ! "$SITE_CAMINHO" =~ ^/([A-Za-z0-9._~!\$\&\'()*+,\;=:@%-]|/){0,200}$ ]] \
+     || [[ -n "$SITE_CAMINHO" && ! "$SITE_CAMINHO" =~ ^/([A-Za-z0-9._~!\$\&\'()*+,\;=:@%-]|/){0,200}(\?[A-Za-z0-9._~!\$\&\'()*+,\;=:@%/?-]{0,200})?$ ]] \
      || [[ "$SITE_CAMINHO" == //* ]]; then
     SITE_ESQUEMA=""; SITE_DOMINIO=""; SITE_CAMINHO=""
     return 1

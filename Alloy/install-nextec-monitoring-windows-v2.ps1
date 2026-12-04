@@ -4746,16 +4746,17 @@ function Read-ResourceChecklist {
 function Get-SiteExternoPartes {
     param([string]$Address, [string]$Module = "http_2xx")
     if (@("http_2xx", "http_2xx_ssl", "http_2xx_content") -notcontains $Module) { return $null }
-    $m = [Regex]::Match(([string]$Address).Trim(), '^(?:(?<esq>https?)://)?(?<host>[^/?#]*)(?<resto>[^?#]*)')
+    $m = [Regex]::Match(([string]$Address).Trim(), '^(?:(?<esq>https?)://)?(?<host>[^/?#]*)(?<resto>[^#]*)')
     if (-not $m.Success) { return $null }
     $dominio = $m.Groups['host'].Value.ToLowerInvariant()
     $caminho = $m.Groups['resto'].Value
     if ($caminho -eq '/') { $caminho = '' }
+    if ($caminho.StartsWith('?')) { $caminho = '/' + $caminho }
     $esquema = $(if ($m.Groups['esq'].Success) { $m.Groups['esq'].Value.ToLowerInvariant() } else { 'https' })
     if ($dominio -notmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { return $null }
     if ($dominio.Length -lt 4 -or $dominio.Length -gt 253) { return $null }
     if ($dominio -match '\.(local|lan|internal|intranet|corp|home|localdomain|test|invalid|example)$') { return $null }
-    if ($caminho -and ($caminho.StartsWith('//') -or $caminho -notmatch '^/([A-Za-z0-9._~!$&''()*+,;=:@%-]|/){0,200}$')) { return $null }
+    if ($caminho -and ($caminho.StartsWith('//') -or $caminho -notmatch '^/([A-Za-z0-9._~!$&''()*+,;=:@%-]|/){0,200}(\?[A-Za-z0-9._~!$&''()*+,;=:@%/?-]{0,200})?$')) { return $null }
     return [pscustomobject]@{ Esquema = $esquema; Dominio = $dominio; Caminho = $caminho }
 }
 
@@ -4779,9 +4780,13 @@ function Read-BlackboxTargets {
         # módulo inexistente passam pelo alloy validate e só falham em runtime,
         # deixando o alvo sem dado no NOC sem nenhum erro visível.
         foreach ($entry in $BlackboxTarget) {
-            $parts = @($entry -split "\|", 4)
-            if ($parts.Count -ne 4) {
-                throw ("BlackboxTarget inválido, use nome|endereco|modulo|tipo: {0}" -f $entry)
+            $parts = @($entry -split "\|", 5)
+            if ($parts.Count -lt 4) {
+                throw ("BlackboxTarget inválido, use nome|endereco|modulo|tipo[|sim ou nao para medir de fora]: {0}" -f $entry)
+            }
+            $externoEntrada = $(if ($parts.Count -eq 5) { $parts[4].Trim().ToLowerInvariant() } else { "" })
+            if (@("", "sim", "nao") -notcontains $externoEntrada) {
+                throw ("BlackboxTarget com quinto campo inválido (use sim ou nao): {0}" -f $entry)
             }
 
             $targetName = ConvertTo-Slug $parts[0]
@@ -4803,6 +4808,7 @@ function Read-BlackboxTargets {
                 Address = $parts[1]
                 Module = $parts[2]
                 Type = ConvertTo-Slug $parts[3]
+                Externo = $externoEntrada
             }
         }
 
@@ -8569,13 +8575,17 @@ function New-AlloyConfiguration {
                 # Itens antigos, sem o rotulo, entram como "sim" (se o endereco for
                 # publico); "nao" fica registrado para a escolha nao se perder.
                 $parteSite = Get-SiteExternoPartes -Address $target.Address -Module $target.Module
-                if ($target.Externo -eq "nao") {
+                # Alvo vindo de -BlackboxTarget ou da coleta automatica nao tem a
+                # propriedade Externo; sob StrictMode 3.0 ler direto e erro.
+                $externoAlvo = $(if ($target.PSObject.Properties["Externo"]) { [string]$target.Externo } else { "" })
+                if ($externoAlvo -eq "nao") {
                     [void]$builder.AppendLine('      externo     = "nao",')
                 }
                 elseif ($null -ne $parteSite) {
                     [void]$builder.AppendLine('      externo     = "sim",')
                     [void]$builder.AppendLine(('      dominio     = "{0}",' -f (ConvertTo-AlloyEscapedString $parteSite.Dominio)))
                     [void]$builder.AppendLine(('      esquema     = "{0}",' -f $parteSite.Esquema))
+                    [void]$builder.AppendLine(('      modulo      = "{0}",' -f (ConvertTo-AlloyEscapedString $target.Module)))
                     if ($parteSite.Caminho) {
                         [void]$builder.AppendLine(('      caminho     = "{0}",' -f (ConvertTo-AlloyEscapedString $parteSite.Caminho)))
                     }
@@ -10630,7 +10640,7 @@ function Show-NextecInstallerGui {
             $tipoAlvo = $(if ($alvo.Type) { [string]$alvo.Type } else { "firewall" })
             if (-not $g.Blackbox.Columns["tipo"].Items.Contains($tipoAlvo)) { [void]$g.Blackbox.Columns["tipo"].Items.Add($tipoAlvo) }
             $r.Cells["tipo"].Value = $tipoAlvo
-            $r.Cells["externo"].Value = $(if ($tipoAlvo -eq "site" -and $alvo.Externo -ne "nao") { "sim" } else { "nao" })
+            $r.Cells["externo"].Value = $(if ($tipoAlvo -eq "site" -and -not ($alvo.PSObject.Properties["Externo"] -and $alvo.Externo -eq "nao")) { "sim" } else { "nao" })
         }
     }
 

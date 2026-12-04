@@ -24,6 +24,10 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 - **Sair do monitoramento externo.** Pergunta "Monitorar também de fora, pela Nextec?" (padrão sim) no console e coluna "Medir de fora" na tela do Windows; a escolha "não" fica gravada como `externo="nao"`.
 - **Central.** `central/gerar-alvos-externos.py` (a cada minuto) monta os alvos externos a partir do Prometheus, com as mesmas regras de endereço, e recusa nome que não resolve para IP público. Duas sondas de controle (Google e Cloudflare) avisam se a própria central ficou sem internet.
 - **Testes.** `central/testes/`: gerador (validação de endereço, nome único, saída atômica, Prometheus fora) e as mesmas decisões nos dois instaladores.
+- **Mesmo teste nas duas sondas.** O módulo do teste interno (`http_2xx`, `http_2xx_ssl` ou `http_2xx_content`) vai no rótulo `modulo` e a central usa o mesmo; o `caminho` mantém a query da URL (só o fragmento `#...` sai). O `central/externos-blackbox.yml` é cópia exata dos módulos do instalador Linux (mesmo timeout e mesmas regras), e um teste confere os dois.
+- **Windows, modo silencioso.** `-BlackboxTarget` aceita quinto campo opcional `sim` ou `nao` (medir de fora), e alvo `site` passado assim gera a configuração sob `Set-StrictMode 3.0` (antes falhava por falta da propriedade `Externo`).
+- **Regras do NOC no repositório.** `central/grafana/regras/*.json` (Site fora, Site inacessível só de dentro, Site inacessível só de fora e os ajustes de Serviço monitorado fora e lento) e `central/grafana/aplicar-regras-noc.py`, que grava cada regra por uid (PUT ou POST, sem tocar no grupo inteiro), simula por padrão e lê a credencial só do ambiente.
+- **Testes.** `central/testes/` (gerador, query e módulo, espelho dos módulos, mesmas decisões nos dois instaladores), `central/grafana/testes/` (regras e aplicação) e `Alloy/testes/instalador-windows-site-externo.testes.ps1` (Windows no 5.1 e no 7, incluindo alvo vindo de `-BlackboxTarget`).
 - **Fora desta entrega.** Nada foi publicado para a frota (sem `publicar-versao.py`); a primeira aplicação é no Cartório Bruno Quintiliano, à mão.
 ## 2026-12-01
 

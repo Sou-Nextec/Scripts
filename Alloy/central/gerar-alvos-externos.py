@@ -27,7 +27,9 @@ import urllib.parse
 import urllib.request
 
 CONSULTA = 'last_over_time(probe_success{externo="sim"}[15m])'
-MODULO_SITE = "http_2xx_content"
+# Mesmos módulos HTTP dos instaladores: a sonda de fora mede igual à de dentro.
+MODULOS_HTTP = ("http_2xx", "http_2xx_ssl", "http_2xx_content")
+MODULO_PADRAO = "http_2xx"
 MODULO_CONTROLE = "http_2xx"
 ESQUEMAS = ("http", "https")
 AMBIENTES = ("producao", "homologacao", "desenvolvimento", "teste", "backup")
@@ -43,7 +45,7 @@ CONTROLES = (
 
 RE_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 RE_DOMINIO = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
-RE_CAMINHO = re.compile(r"^/(?!/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,200}$")
+RE_CAMINHO = re.compile(r"^/(?!/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,200}(\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]{0,200})?$")
 
 
 def resolver_publico(dominio):
@@ -74,6 +76,7 @@ def montar_alvo(rotulos, resolver=resolver_publico):
     dominio = rotulos.get("dominio", "").strip().lower()
     esquema = rotulos.get("esquema", "https").strip().lower() or "https"
     caminho = rotulos.get("caminho", "")
+    modulo = rotulos.get("modulo", "").strip() or MODULO_PADRAO
     if not RE_SLUG.match(cliente):
         return None, "cliente inválido"
     if not RE_SLUG.match(host):
@@ -86,13 +89,15 @@ def montar_alvo(rotulos, resolver=resolver_publico):
         return None, "domínio interno"
     if caminho and not RE_CAMINHO.match(caminho):
         return None, "caminho inválido"
+    if modulo not in MODULOS_HTTP:
+        return None, "módulo não é HTTP"
     if not resolver(dominio):
         return None, "domínio não resolve para endereço público"
     ambiente = rotulos.get("ambiente", "producao")
     criticidade = rotulos.get("criticidade", "medio")
     alvo = {
         "url": "{}://{}{}".format(esquema, dominio, caminho),
-        "modulo": MODULO_SITE,
+        "modulo": modulo,
         "rotulos": {
             "cliente": cliente,
             "host": host,

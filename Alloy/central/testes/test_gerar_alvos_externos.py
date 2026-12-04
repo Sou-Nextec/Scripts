@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import importlib.util
 import os
+import re
 import socket
 import tempfile
 import unittest
@@ -28,7 +29,7 @@ class MontarAlvo(unittest.TestCase):
         alvo, motivo = g.montar_alvo(base(), sempre_publico)
         self.assertIsNone(motivo)
         self.assertEqual(alvo["url"], "https://cartoriobruno.not.br")
-        self.assertEqual(alvo["modulo"], "http_2xx_content")
+        self.assertEqual(alvo["modulo"], "http_2xx")
         self.assertEqual(alvo["rotulos"]["origem"], "blackbox_externo")
         self.assertEqual(alvo["rotulos"]["local"], "internet")
         self.assertEqual(alvo["rotulos"]["tipo"], "site")
@@ -37,6 +38,28 @@ class MontarAlvo(unittest.TestCase):
     def test_esquema_http_e_caminho(self):
         alvo, _ = g.montar_alvo(base(esquema="http", caminho="/login"), sempre_publico)
         self.assertEqual(alvo["url"], "http://cartoriobruno.not.br/login")
+
+    def test_modulo_do_teste_interno_vai_para_a_sonda_externa(self):
+        for modulo in ("http_2xx", "http_2xx_ssl", "http_2xx_content"):
+            alvo, motivo = g.montar_alvo(base(modulo=modulo), sempre_publico)
+            self.assertIsNone(motivo)
+            self.assertEqual(alvo["modulo"], modulo)
+
+    def test_modulo_que_nao_e_http_nao_vai_para_fora(self):
+        for modulo in ("icmp_ipv4", "tcp_connect", "dns_udp", "qualquer"):
+            alvo, motivo = g.montar_alvo(base(modulo=modulo), sempre_publico)
+            self.assertIsNone(alvo, modulo)
+            self.assertIn("módulo", motivo)
+
+    def test_query_da_url_e_mantida(self):
+        alvo, _ = g.montar_alvo(base(caminho="/busca?q=a&p=2"), sempre_publico)
+        self.assertEqual(alvo["url"], "https://cartoriobruno.not.br/busca?q=a&p=2")
+        alvo, _ = g.montar_alvo(base(caminho="/?tenant=7"), sempre_publico)
+        self.assertEqual(alvo["url"], "https://cartoriobruno.not.br/?tenant=7")
+
+    def test_query_perigosa_e_recusada(self):
+        for caminho in ("/a?x=\"1", "/a?x=1 2", "/a?x=1#frag", "?x=1", "/a?x=<s>"):
+            self.assertIsNone(g.montar_alvo(base(caminho=caminho), sempre_publico)[0], caminho)
 
     def test_rejeita_ip_literal(self):
         for dominio in ("192.168.0.8", "8.8.8.8", "[::1]"):
@@ -166,6 +189,34 @@ class Saida(unittest.TestCase):
             self.assertIn("externo_site_cartorio_bruno", texto)
             self.assertIn("controle_google", texto)
 
+
+class EspelhoDosModulosTest(unittest.TestCase):
+    """O blackbox da central tem que medir igual ao do cliente (mesmo timeout e mesmas regras)."""
+
+    @staticmethod
+    def _modulos(texto):
+        blocos, atual = {}, None
+        for linha in texto.splitlines():
+            m = re.match(r"^  (http_2xx\w*):\s*$", linha)
+            if m:
+                atual = m.group(1)
+                blocos[atual] = []
+            elif atual and (linha.startswith("   ") or not linha.strip()):
+                blocos[atual].append(linha.rstrip())
+            elif re.match(r"^\S", linha) or re.match(r"^  \S", linha):
+                atual = None
+        return {k: "\n".join(x for x in v if x.strip() and not x.strip().startswith("#")) for k, v in blocos.items()}
+
+    def test_blackbox_externo_espelha_o_cliente(self):
+        central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(central, "externos-blackbox.yml"), encoding="utf-8") as a:
+            externo = self._modulos(a.read())
+        with open(os.path.join(os.path.dirname(central), "install-nextec-monitoring-linux-v2.sh"), encoding="utf-8") as b:
+            cliente = self._modulos(b.read())
+        for nome in ("http_2xx", "http_2xx_ssl", "http_2xx_content"):
+            self.assertIn(nome, externo)
+            self.assertIn(nome, cliente)
+            self.assertEqual(externo[nome], cliente[nome], nome)
 
 if __name__ == "__main__":
     unittest.main()

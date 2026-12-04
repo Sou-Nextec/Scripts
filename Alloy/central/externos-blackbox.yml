@@ -1,11 +1,22 @@
-# Módulos HTTP da sonda externa da central (mesmos nomes e regras da sonda interna).
+# Módulos HTTP da sonda externa da central: cópia exata dos módulos do instalador Linux (write_blackbox_config).
+# Se mudar um lado, mudar o outro: o teste test_blackbox_externo_espelha_o_cliente confere.
 modules:
   http_2xx:
+    prober: http
+    timeout: 8s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: true
+
+  http_2xx_ssl:
     prober: http
     timeout: 10s
     http:
       preferred_ip_protocol: ip4
       follow_redirects: true
+      fail_if_not_ssl: true
+      tls_config:
+        insecure_skip_verify: false
 
   http_2xx_content:
     prober: http
