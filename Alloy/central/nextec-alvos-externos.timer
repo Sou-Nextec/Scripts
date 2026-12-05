@@ -1,0 +1,10 @@
+[Unit]
+Description=Nextec - Alvos da sonda externa de sites (a cada minuto)
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=60
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

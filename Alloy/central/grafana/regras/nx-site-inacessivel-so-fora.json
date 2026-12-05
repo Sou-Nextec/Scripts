@@ -1,0 +1,97 @@
+{
+  "id": 102,
+  "uid": "nx-site-inacessivel-so-fora",
+  "orgID": 1,
+  "folderUID": "nextec-alertas",
+  "ruleGroup": "Disponibilidade",
+  "title": "Site inacessível só de fora",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+      },
+      "datasourceUid": "prometheus_nextec",
+      "model": {
+        "editorMode": "code",
+        "expr": "max by (cliente, host, item) (label_replace(((((max by (cliente, host) (probe_success{origem=\"blackbox_externo\"}) == 0) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{origem=\"blackbox_externo\"})) < 150)) and on() (max((probe_success{origem=\"controle_externo\"} == 1) and (time() - timestamp(probe_success{origem=\"controle_externo\"}) < 150)))) and on(cliente, host) ((max by (cliente, host) (probe_success{externo=\"sim\"}) == 1) and on(cliente, host) (time() - max by (cliente, host) (timestamp(probe_success{externo=\"sim\"})) < 150))) * 0 + 1, \"item\", \"$1\", \"host\", \"(.*)\"))",
+        "instant": true,
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "range": false,
+        "refId": "A"
+      }
+    },
+    {
+      "refId": "B",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "expression": "A",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "reducer": "last",
+        "refId": "B",
+        "settings": {
+          "mode": "dropNN"
+        },
+        "type": "reduce"
+      }
+    },
+    {
+      "refId": "C",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [
+                0
+              ],
+              "type": "gt"
+            }
+          }
+        ],
+        "expression": "B",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "refId": "C",
+        "type": "threshold"
+      }
+    }
+  ],
+  "noDataState": "OK",
+  "execErrState": "Error",
+  "for": "5m",
+  "keep_firing_for": "0s",
+  "annotations": {
+    "__dashboardUid__": "nextec-servicos",
+    "__panelId__": "12",
+    "acao": "Verificar o DNS público, o certificado e o provedor e informar o cliente.",
+    "chave": "Site inacessível só de fora|{{ $labels.cliente }}|{{ $labels.host }}|{{ $labels.item }}",
+    "description": "O site responde pela rede do cliente, mas não pela internet (medido pela Nextec). Pode ser o DNS público, o certificado ou bloqueio de acesso externo.",
+    "link": "https://noc.nex.tec.br/d/nextec-servicos/nextec-7c-servicos-monitorados?var-cliente={{ $labels.cliente }}&var-servico={{ $labels.item }}",
+    "summary": "{{ $labels.cliente }}: site {{ $labels.host }} fora só pela internet"
+  },
+  "labels": {
+    "categoria": "Disponibilidade",
+    "natureza": "estado",
+    "nivel": "Aviso",
+    "severity": "info"
+  },
+  "isPaused": false,
+  "notification_settings": null,
+  "record": null
+}

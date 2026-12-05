@@ -1,0 +1,97 @@
+{
+  "id": 40,
+  "uid": "nx-servico-monitorado-lento",
+  "orgID": 1,
+  "folderUID": "nextec-alertas",
+  "ruleGroup": "Disponibilidade",
+  "title": "Serviço monitorado lento",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+      },
+      "datasourceUid": "prometheus_nextec",
+      "model": {
+        "editorMode": "code",
+        "expr": "max by (cliente, host, item) (label_replace((((max by (cliente, job, local, host) (probe_duration_seconds{cliente=~\".+\", origem!~\"blackbox_externo|controle_externo\"}) > 3) and on(cliente, job, local, host) max by (cliente, job, local, host) (probe_http_status_code{cliente=~\".+\", origem!~\"blackbox_externo|controle_externo\"})) or on(cliente, job, local, host) (max by (cliente, job, local, host) (probe_icmp_duration_seconds{cliente=~\".+\", origem!~\"blackbox_externo|controle_externo\", phase=\"rtt\"}) > 0.2)) and on(cliente, job, local, host) ((max by (cliente, job, local, host) (probe_success{cliente=~\".+\", origem!~\"blackbox_externo|controle_externo\"}) == 1) and on(cliente, job, local, host) (time() - max by (cliente, job, local, host) (timestamp(probe_success{cliente=~\".+\", origem!~\"blackbox_externo|controle_externo\"})) < 150)), \"item\", \"$1\", \"job\", \"integrations/blackbox/(.*)\"))",
+        "instant": true,
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "range": false,
+        "refId": "A"
+      }
+    },
+    {
+      "refId": "B",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "expression": "A",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "reducer": "last",
+        "refId": "B",
+        "settings": {
+          "mode": "dropNN"
+        },
+        "type": "reduce"
+      }
+    },
+    {
+      "refId": "C",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [
+                0
+              ],
+              "type": "gt"
+            }
+          }
+        ],
+        "expression": "B",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "refId": "C",
+        "type": "threshold"
+      }
+    }
+  ],
+  "noDataState": "OK",
+  "execErrState": "Error",
+  "for": "10m",
+  "keep_firing_for": "0s",
+  "annotations": {
+    "__dashboardUid__": "nextec-servicos",
+    "__panelId__": "14",
+    "acao": "Verificar carga do servidor, link do cliente e o fornecedor do serviço.",
+    "chave": "Serviço monitorado lento|{{ $labels.cliente }}|{{ $labels.host }}|{{ $labels.item }}",
+    "description": "O serviço responde, mas acima do tempo aceitável (sites e sistemas acima de 3 s, ping acima de 200 ms).",
+    "link": "https://noc.nex.tec.br/d/nextec-servicos/nextec-7c-servicos-monitorados?var-cliente={{ $labels.cliente }}&var-servico={{ $labels.item }}",
+    "summary": "{{ $labels.cliente }}: {{ $labels.item }} lento ({{ printf \"%.2f\" $values.B.Value }} s)"
+  },
+  "labels": {
+    "categoria": "Disponibilidade",
+    "natureza": "estado",
+    "nivel": "Aviso",
+    "severity": "info"
+  },
+  "isPaused": false,
+  "notification_settings": null,
+  "record": null
+}

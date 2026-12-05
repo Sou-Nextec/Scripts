@@ -104,7 +104,7 @@ Write-Host 'Parte 5: regras de código'
 $texto = [IO.File]::ReadAllText($arquivo)
 $param = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'ServicosExtras' }
 Conferir 'parâmetro -ServicosExtras do tipo string[]' ($null -ne $param -and $param.StaticType -eq [string[]])
-Conferir 'versão 2.31.0' ($texto -match '\$InstallerVersion = "2\.31\.0"')
+Conferir 'versão 2.31.0 ou mais nova' ($texto -match '\$InstallerVersion = "(?<v>\d+\.\d+\.\d+)"' -and [version]$Matches['v'] -ge [version]'2.31.0')
 Conferir 'cabeçalho gravado só com host monitorado e lista não vazia' ((Corpo-Funcao 'New-AlloyConfiguration') -match '(?s)if \(\$script:MonitorHost -and \$extrasCabecalho\.Count -gt 0\)\s*\{\s*\[void\]\$builder\.AppendLine\(\("// nextec:servicos_extras = \{0\}"')
 Conferir 'leitura da configuração devolve ServicosExtras' ((Corpo-Funcao 'Read-CurrentAlloyConfiguration') -match 'ServicosExtras\s*=\s*@\(Get-ServicosExtrasDoConfig -Content \$content\)')
 Conferir 'importação para o menu mantém a lista' ((Corpo-Funcao 'Import-CurrentConfiguration') -match '\$script:ServicosExtras\s*=\s*@\(\$c\.ServicosExtras\)')

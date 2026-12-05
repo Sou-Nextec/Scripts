@@ -1,0 +1,26 @@
+// =============================================================================
+// Sonda externa de sites (Nextec Alloy Central, 03/12/2026)
+// Mede por fora os sites que as sondas dos clientes marcam com externo="sim".
+// Os alvos vêm de externos/sites.yml, gerado a cada minuto por
+// gerar-alvos-externos.py (timer nextec-alvos-externos) a partir do Prometheus.
+// Rótulos iguais aos da sonda interna, com origem="blackbox_externo" e
+// local="internet". As sondas de controle (origem="controle_externo", sem
+// cliente) dizem se a própria central está com internet.
+// =============================================================================
+discovery.file "sites_externos" {
+  files            = ["/etc/alloy/externos/sites.yml"]
+  refresh_interval = "1m"
+}
+
+prometheus.exporter.blackbox "sites_externos" {
+  config_file = "/etc/alloy/externos/blackbox.yml"
+  targets     = discovery.file.sites_externos.targets
+}
+
+prometheus.scrape "sites_externos" {
+  targets         = prometheus.exporter.blackbox.sites_externos.targets
+  forward_to      = [prometheus.remote_write.central.receiver]
+  job_name        = "integrations/blackbox/externo"
+  scrape_interval = "30s"
+  scrape_timeout  = "15s"
+}

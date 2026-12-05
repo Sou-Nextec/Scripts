@@ -48,6 +48,10 @@ jobs:
         run: |
           pip install --quiet ruff
           git ls-files -z '*.py' | xargs -0 -r ruff check --select E9,F63,F7,F82 --target-version py37
+      - name: Testes da central (alvos externos de sites e regras do NOC)
+        run: |
+          python -W error::ResourceWarning -m unittest discover -s Alloy/central/testes
+          python -W error::ResourceWarning -m unittest discover -s Alloy/central/grafana/testes
       - name: Módulos SNMP homologados
         run: python Alloy/testes/snmp-modulos.testes.py
       - name: Testes do publicador do atualizador

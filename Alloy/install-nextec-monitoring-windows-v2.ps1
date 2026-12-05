@@ -391,7 +391,7 @@ $ProgressPreference = "SilentlyContinue"
 # CONSTANTES E VARIÁVEIS GLOBAIS
 # ==============================================================================
 
-$InstallerVersion = "2.31.0"
+$InstallerVersion = "2.32.0"
 
 # SYSTEM e Administradores locais, os únicos com acesso às credenciais do NOC.
 # Por SID porque os nomes mudam com o idioma do Windows.
@@ -2668,6 +2668,7 @@ function Read-CurrentAlloyConfiguration {
             Address = Get-AlloyLabelValue -Section $body -Name "address"
             Module  = Get-AlloyLabelValue -Section $body -Name "module"
             Type    = Get-AlloyLabelValue -Section $body -Name "tipo"
+            Externo = Get-AlloyLabelValue -Section $body -Name "externo"
         }
     }
 
@@ -4738,6 +4739,27 @@ function Read-ResourceChecklist {
     $script:EnableExportersResolved = (($selectedKeys -contains "exporter") -or ($exporterKeys.Count -gt 0))
 }
 
+# Separa esquema, dominio e caminho de um endereco de site e diz se a central
+# consegue testa-lo por fora. Devolve $null para IP, porta, usuario, dominio
+# interno ou modulo que nao seja HTTP. As mesmas regras valem na central
+# (gerar-alvos-externos.py) e no instalador Linux.
+function Get-SiteExternoPartes {
+    param([string]$Address, [string]$Module = "http_2xx")
+    if (@("http_2xx", "http_2xx_ssl", "http_2xx_content") -notcontains $Module) { return $null }
+    $m = [Regex]::Match(([string]$Address).Trim(), '^(?:(?<esq>https?)://)?(?<host>[^/?#]*)(?<resto>[^#]*)')
+    if (-not $m.Success) { return $null }
+    $dominio = $m.Groups['host'].Value.ToLowerInvariant()
+    $caminho = $m.Groups['resto'].Value
+    if ($caminho -eq '/') { $caminho = '' }
+    if ($caminho.StartsWith('?')) { $caminho = '/' + $caminho }
+    $esquema = $(if ($m.Groups['esq'].Success) { $m.Groups['esq'].Value.ToLowerInvariant() } else { 'http' })   # sem esquema o Blackbox testa em http: a sonda de fora faz igual
+    if ($dominio -notmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { return $null }
+    if ($dominio.Length -lt 4 -or $dominio.Length -gt 253) { return $null }
+    if ($dominio -match '\.(local|lan|internal|intranet|corp|home|localdomain|test|invalid|example)$') { return $null }
+    if ($caminho -and ($caminho.StartsWith('//') -or $caminho -notmatch '^/([A-Za-z0-9._~!$&''()*+,;=:@%-]|/){0,200}(\?[A-Za-z0-9._~!$&''()*+,;=:@%/?-]{0,200})?$')) { return $null }
+    return [pscustomobject]@{ Esquema = $esquema; Dominio = $dominio; Caminho = $caminho }
+}
+
 function Read-BlackboxTargets {
     # Precisa espelhar os módulos de New-BlackboxConfiguration. Nome fora
     # desta lista passa pelo alloy validate e falha só em runtime, sem log.
@@ -4758,9 +4780,13 @@ function Read-BlackboxTargets {
         # módulo inexistente passam pelo alloy validate e só falham em runtime,
         # deixando o alvo sem dado no NOC sem nenhum erro visível.
         foreach ($entry in $BlackboxTarget) {
-            $parts = @($entry -split "\|", 4)
-            if ($parts.Count -ne 4) {
-                throw ("BlackboxTarget inválido, use nome|endereco|modulo|tipo: {0}" -f $entry)
+            $parts = @($entry -split "\|", 5)
+            if ($parts.Count -lt 4) {
+                throw ("BlackboxTarget inválido, use nome|endereco|modulo|tipo[|sim ou nao para medir de fora]: {0}" -f $entry)
+            }
+            $externoEntrada = $(if ($parts.Count -eq 5) { $parts[4].Trim().ToLowerInvariant() } else { "" })
+            if (@("", "sim", "nao") -notcontains $externoEntrada) {
+                throw ("BlackboxTarget com quinto campo inválido (use sim ou nao): {0}" -f $entry)
             }
 
             $targetName = ConvertTo-Slug $parts[0]
@@ -4782,6 +4808,7 @@ function Read-BlackboxTargets {
                 Address = $parts[1]
                 Module = $parts[2]
                 Type = ConvertTo-Slug $parts[3]
+                Externo = $externoEntrada
             }
         }
 
@@ -4854,14 +4881,30 @@ function Read-BlackboxTargets {
         # entrada de blackbox, uma por módulo, com o nome sufixado para não
         # colidir; com um teste só o nome digitado fica como está.
         $multiplo = $selectedOptions.Count -gt 1
+
+        # Site com endereco publico: a central repete o teste por fora e o alerta
+        # de "site fora" so dispara quando as duas visoes falham. Padrao: sim.
+        $querExterno = $false
+        if ($assetType -eq "site") {
+            $podeExterno = @($selectedOptions | Where-Object { $null -ne (Get-SiteExternoPartes -Address $address -Module $moduleByOption[$_]) }).Count -gt 0
+            if ($podeExterno) {
+                $querExterno = Read-YesNo -Prompt "Monitorar também de fora, pela Nextec?" -Default $true
+            }
+            else {
+                Write-Info "Este endereço não pode ser testado de fora (precisa ser um site HTTP/HTTPS com domínio público)."
+            }
+        }
+
         foreach ($opcao in $selectedOptions) {
             $targetName = if ($multiplo) { "{0}_{1}" -f $name, $suffixByOption[$opcao] } else { $name }
+            $externo = $(if ($assetType -ne "site") { "" } elseif ($querExterno) { "sim" } else { "nao" })
 
             $script:BlackboxTargets += [pscustomobject]@{
                 Name = $targetName
                 Address = $address
                 Module = $moduleByOption[$opcao]
                 Type = $assetType
+                Externo = $externo
             }
         }
 
@@ -8528,6 +8571,26 @@ function New-AlloyConfiguration {
             [void]$builder.AppendLine('      origem      = "blackbox",')
             [void]$builder.AppendLine(('      criticidade = "{0}",' -f (ConvertTo-AlloyEscapedString $script:Criticidade)))
             [void]$builder.AppendLine(('      local       = "{0}",' -f (ConvertTo-AlloyEscapedString $script:Local)))
+            if ($target.Type -eq "site") {
+                # Itens antigos, sem o rotulo, entram como "sim" (se o endereco for
+                # publico); "nao" fica registrado para a escolha nao se perder.
+                $parteSite = Get-SiteExternoPartes -Address $target.Address -Module $target.Module
+                # Alvo vindo de -BlackboxTarget ou da coleta automatica nao tem a
+                # propriedade Externo; sob StrictMode 3.0 ler direto e erro.
+                $externoAlvo = $(if ($target.PSObject.Properties["Externo"]) { [string]$target.Externo } else { "" })
+                if ($externoAlvo -eq "nao") {
+                    [void]$builder.AppendLine('      externo     = "nao",')
+                }
+                elseif ($null -ne $parteSite) {
+                    [void]$builder.AppendLine('      externo     = "sim",')
+                    [void]$builder.AppendLine(('      dominio     = "{0}",' -f (ConvertTo-AlloyEscapedString $parteSite.Dominio)))
+                    [void]$builder.AppendLine(('      esquema     = "{0}",' -f $parteSite.Esquema))
+                    [void]$builder.AppendLine(('      modulo      = "{0}",' -f (ConvertTo-AlloyEscapedString $target.Module)))
+                    if ($parteSite.Caminho) {
+                        [void]$builder.AppendLine(('      caminho     = "{0}",' -f (ConvertTo-AlloyEscapedString $parteSite.Caminho)))
+                    }
+                }
+            }
             [void]$builder.AppendLine("    }")
             [void]$builder.AppendLine("  }")
         }
@@ -10551,13 +10614,15 @@ function Show-NextecInstallerGui {
     Add-GuiColunaLista $g.Blackbox "modulo" "Teste" @($script:GuiModulosBlackbox.Values) 150
     $g.Blackbox.Columns["modulo"].DropDownWidth = 330
     Add-GuiColunaLista $g.Blackbox "tipo" "Tipo do ativo" @("firewall", "switch", "link", "aplicacao", "site", "storage") 60
+    # So vale para tipo "site" com endereco publico: a Nextec repete o teste por fora.
+    Add-GuiColunaLista $g.Blackbox "externo" "Medir de fora" @("sim", "nao") 60
     $p.Controls.Add($g.Blackbox)
     $p.Controls.Add((New-GuiLabel "Testar a cada" 24 386 120))
     $g.IntervaloBlackbox = New-GuiCombo 150 383 300 @("10 segundos (link: disponibilidade e jitter)", "15 segundos", "30 segundos (serviços e sites)", "60 segundos (site externo, padrão)") 3
     $p.Controls.Add($g.IntervaloBlackbox)
     $b1 = New-GuiBotao "Adicionar alvo" 24 420 140
     $b2 = New-GuiBotao "Remover selecionado" 174 420 170
-    $b1.Add_Click({ $i = $script:Gui.Blackbox.Rows.Add(); $script:Gui.Blackbox.Rows[$i].Cells["modulo"].Value = @($script:GuiModulosBlackbox.Values)[0]; $script:Gui.Blackbox.Rows[$i].Cells["tipo"].Value = "firewall" })
+    $b1.Add_Click({ $i = $script:Gui.Blackbox.Rows.Add(); $script:Gui.Blackbox.Rows[$i].Cells["modulo"].Value = @($script:GuiModulosBlackbox.Values)[0]; $script:Gui.Blackbox.Rows[$i].Cells["tipo"].Value = "firewall"; $script:Gui.Blackbox.Rows[$i].Cells["externo"].Value = "nao" })
     $b2.Add_Click({ if ($null -ne $script:Gui.Blackbox.CurrentRow) { $script:Gui.Blackbox.Rows.Remove($script:Gui.Blackbox.CurrentRow) } })
     $p.Controls.Add($b1); $p.Controls.Add($b2)
     if ($Edicao) {
@@ -10575,6 +10640,7 @@ function Show-NextecInstallerGui {
             $tipoAlvo = $(if ($alvo.Type) { [string]$alvo.Type } else { "firewall" })
             if (-not $g.Blackbox.Columns["tipo"].Items.Contains($tipoAlvo)) { [void]$g.Blackbox.Columns["tipo"].Items.Add($tipoAlvo) }
             $r.Cells["tipo"].Value = $tipoAlvo
+            $r.Cells["externo"].Value = $(if ($tipoAlvo -eq "site" -and -not ($alvo.PSObject.Properties["Externo"] -and $alvo.Externo -eq "nao")) { "sim" } else { "nao" })
         }
     }
 
@@ -11274,7 +11340,7 @@ function Set-NextecConfigurationFromGui {
             $modulo = $moduloPorTexto[$textoTeste]
             if (-not $modulo) { $modulo = $(if ($textoTeste) { $textoTeste } else { "icmp_ipv4" }) }
             $nomeFinal = $(if ($contagem[$n] -gt 1) { "{0}_{1}" -f $n, $script:GuiSufixoBlackbox[$modulo] } else { $n })
-            $script:BlackboxTargets += [pscustomobject]@{ Name = $nomeFinal; Address = Get-GuiCelula $r "endereco"; Module = $modulo; Type = Get-GuiCelula $r "tipo" }
+            $script:BlackboxTargets += [pscustomobject]@{ Name = $nomeFinal; Address = Get-GuiCelula $r "endereco"; Module = $modulo; Type = Get-GuiCelula $r "tipo"; Externo = Get-GuiCelula $r "externo" }
         }
         $script:BlackboxIntervalSecondsResolved = @(10, 15, 30, 60)[$gg.IntervaloBlackbox.SelectedIndex]
     }

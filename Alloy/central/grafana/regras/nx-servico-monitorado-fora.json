@@ -1,0 +1,97 @@
+{
+  "id": 39,
+  "uid": "nx-servico-monitorado-fora",
+  "orgID": 1,
+  "folderUID": "nextec-alertas",
+  "ruleGroup": "Disponibilidade",
+  "title": "Serviço monitorado fora",
+  "condition": "C",
+  "data": [
+    {
+      "refId": "A",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+      },
+      "datasourceUid": "prometheus_nextec",
+      "model": {
+        "editorMode": "code",
+        "expr": "max by (cliente, host, item) (label_replace(((((max by (cliente, job, local, host) (probe_success{cliente=~\".+\", externo!=\"sim\", origem!~\"blackbox_externo|controle_externo\"}) == 0) and on(cliente, job, local, host) (time() - max by (cliente, job, local, host) (timestamp(probe_success{cliente=~\".+\", externo!=\"sim\", origem!~\"blackbox_externo|controle_externo\"})) < 150))) * 0 + 1), \"item\", \"$1\", \"job\", \"integrations/blackbox/(.*)\"))",
+        "instant": true,
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "range": false,
+        "refId": "A"
+      }
+    },
+    {
+      "refId": "B",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "expression": "A",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "reducer": "last",
+        "refId": "B",
+        "settings": {
+          "mode": "dropNN"
+        },
+        "type": "reduce"
+      }
+    },
+    {
+      "refId": "C",
+      "queryType": "",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [
+                0
+              ],
+              "type": "gt"
+            }
+          }
+        ],
+        "expression": "B",
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "refId": "C",
+        "type": "threshold"
+      }
+    }
+  ],
+  "noDataState": "OK",
+  "execErrState": "Error",
+  "for": "10m",
+  "keep_firing_for": "5m",
+  "annotations": {
+    "__dashboardUid__": "nextec-servicos",
+    "__panelId__": "12",
+    "acao": "Abrir o serviço a partir da rede do cliente e verificar o servidor ou o fornecedor responsável.",
+    "chave": "Serviço monitorado fora|{{ $labels.cliente }}|{{ $labels.host }}|{{ $labels.item }}",
+    "description": "O site, sistema, porta ou equipamento testado a partir da rede do cliente não está respondendo.",
+    "link": "https://noc.nex.tec.br/d/nextec-servicos/nextec-7c-servicos-monitorados?var-cliente={{ $labels.cliente }}&var-servico={{ $labels.item }}",
+    "summary": "{{ $labels.cliente }}: {{ $labels.item }} não responde"
+  },
+  "labels": {
+    "categoria": "Disponibilidade",
+    "natureza": "estado",
+    "nivel": "Alerta",
+    "severity": "warning"
+  },
+  "isPaused": false,
+  "notification_settings": null,
+  "record": null
+}

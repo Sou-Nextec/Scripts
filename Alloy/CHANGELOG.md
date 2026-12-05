@@ -10,11 +10,29 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
-| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.17.3 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.31.0 |
+| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.18.0 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.32.0 |
 | Coleta Complementar | `coleta-complementar/` | 1.6.0 |
 | Atualizador automático | `atualizador/` | 1.0.0 |
 
+## 2026-12-03
+
+### Instaladores Linux 2.18.0 e Windows 2.32.0, monitoramento duplo de sites
+
+- **Site medido por dentro e por fora.** Alvo de conectividade do tipo `site`, com teste HTTP e domínio público, passa a sair com os rótulos `externo="sim"`, `dominio`, `esquema` e (se houver) `caminho`. A central lê esses rótulos, repete o teste pela internet (`origem="blackbox_externo"`) e o NOC só abre "Site fora" (Alerta, 5 min) quando as duas visões falham. Só uma visão fora gera Aviso (5 min), para a equipe saber e informar o cliente.
+- **Configuração existente.** Alvo `site` antigo, sem o rótulo, entra como `sim` se o endereço for público. IP, porta, usuário, domínio interno (`.local`, `.lan`, `.corp` e parecidos) e testes que não são HTTP ficam só por dentro.
+- **Sair do monitoramento externo.** Pergunta "Monitorar também de fora, pela Nextec?" (padrão sim) no console e coluna "Medir de fora" na tela do Windows; a escolha "não" fica gravada como `externo="nao"`.
+- **Central.** `central/gerar-alvos-externos.py` (a cada minuto) monta os alvos externos a partir do Prometheus, com as mesmas regras de endereço, e recusa nome que não resolve para IP público. Duas sondas de controle (Google e Cloudflare) avisam se a própria central ficou sem internet.
+- **Testes.** `central/testes/`: gerador (validação de endereço, nome único, saída atômica, Prometheus fora) e as mesmas decisões nos dois instaladores.
+- **Mesmo teste nas duas sondas.** O módulo do teste interno (`http_2xx`, `http_2xx_ssl` ou `http_2xx_content`) vai no rótulo `modulo` e a central usa o mesmo; o `caminho` mantém a query da URL (só o fragmento `#...` sai). O `central/externos-blackbox.yml` é cópia exata dos módulos do instalador Linux (mesmo timeout e mesmas regras), e um teste confere os dois.
+- **Windows, modo silencioso.** `-BlackboxTarget` aceita quinto campo opcional `sim` ou `nao` (medir de fora), e alvo `site` passado assim gera a configuração sob `Set-StrictMode 3.0` (antes falhava por falta da propriedade `Externo`).
+- **Regras do NOC no repositório.** `central/grafana/regras/*.json` (Site fora, Site inacessível só de dentro, Site inacessível só de fora e os ajustes de Serviço monitorado fora e lento) e `central/grafana/aplicar-regras-noc.py`, que grava cada regra por uid (PUT ou POST, sem tocar no grupo inteiro), simula por padrão e lê a credencial só do ambiente.
+- **Testes.** `central/testes/` (gerador, query e módulo, espelho dos módulos, mesmas decisões nos dois instaladores), `central/grafana/testes/` (regras e aplicação) e `Alloy/testes/instalador-windows-site-externo.testes.ps1` (Windows no 5.1 e no 7, incluindo alvo vindo de `-BlackboxTarget`).
+- **Sonda externa só sai para a internet pública.** O blackbox da central usa `central/proxy-saida-publica.py` (`proxy_url` em todos os módulos de `externos-blackbox.yml`). O proxy resolve o nome na hora de conectar, só conecta no endereço conferido (nunca no nome), exige que todos os endereços sejam públicos e libera só as portas 80 e 443. Vale para cada salto de redirecionamento. A conferência de DNS do gerador continua, mas só como filtro. Trecho do compose em `central/proxy-saida-publica.compose.yml`; se o proxy cair, as sondas de controle falham e os alertas externos ficam calados.
+- **"Site fora" só com a sonda externa medindo e falhando.** Saiu da regra o caminho que alertava com a sonda interna sozinha quando não havia amostra externa há 15 minutos. Site marcado para medir por fora e sem medição da central gera o Aviso novo "Site sem sonda externa" (`nx-site-sem-sonda-externa`, 5 min), sem Alerta.
+- **Site sem esquema na URL.** Host sem `http://` ou `https://` passa a sair com `esquema="http"` nos dois instaladores e no gerador, o mesmo que o Blackbox do cliente faz, para as duas sondas medirem o mesmo endereço.
+- **Lista externa respeita opt-out e edição.** O gerador olha todas as sondas internas de site, fica com a configuração de amostra mais recente de cada (cliente, host) e só então filtra `externo="sim"`. Quem desligou a medição por fora, ou trocou endereço ou módulo, deixa de ser medido pela série antiga. A regra de endereço público do gerador também passou a recusar multicast, NAT64, 6to4 e Teredo (igual à do proxy, com teste de paridade).
+- **Fora desta entrega.** Nada foi publicado para a frota (sem `publicar-versao.py`); a primeira aplicação é no Cartório Bruno Quintiliano, à mão.
 ## 2026-12-01
 
 ### Instalador Windows 2.31.0, serviços extras por servidor
