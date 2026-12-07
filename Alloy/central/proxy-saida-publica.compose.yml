@@ -9,7 +9,7 @@ services:
     container_name: proxy_saida_nextec
     restart: unless-stopped
     user: "65534:65534"
-    command: ["python", "-I", "/app/proxy-saida-publica.py", "--escutar", "0.0.0.0:3128"]
+    command: ["python", "-u", "-I", "/app/proxy-saida-publica.py", "--escutar", "0.0.0.0:3128"]
     read_only: true
     cap_drop:
       - ALL

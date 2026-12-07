@@ -1,5 +1,6 @@
 # Módulos HTTP da sonda externa da central: cópia dos módulos do instalador Linux (write_blackbox_config),
-# mais o proxy_url. Se mudar um lado, mudar o outro: o teste test_blackbox_externo_espelha_o_cliente confere.
+# mais o proxy_url e o timeout de 20 s (o do cliente é 8 s e 10 s: a sonda de fora passa por mais saltos e o
+# aviso só vale depois de 5 min, então tolera um site lento sem marcar falha). Se mudar um lado, mudar o outro: o teste test_blackbox_externo_espelha_o_cliente confere.
 #
 # proxy_url: todo teste sai pelo proxy-saida-publica.py, que só conecta em endereço público (80 e 443),
 # inclusive nos redirecionamentos. Sem ele o exporter resolveria o nome de novo e poderia alcançar a
@@ -7,7 +8,7 @@
 modules:
   http_2xx:
     prober: http
-    timeout: 8s
+    timeout: 20s
     http:
       preferred_ip_protocol: ip4
       proxy_url: "http://proxy_saida_nextec:3128"
@@ -15,7 +16,7 @@ modules:
 
   http_2xx_ssl:
     prober: http
-    timeout: 10s
+    timeout: 20s
     http:
       preferred_ip_protocol: ip4
       proxy_url: "http://proxy_saida_nextec:3128"
@@ -26,7 +27,7 @@ modules:
 
   http_2xx_content:
     prober: http
-    timeout: 10s
+    timeout: 20s
     http:
       preferred_ip_protocol: ip4
       proxy_url: "http://proxy_saida_nextec:3128"

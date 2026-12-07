@@ -22,5 +22,5 @@ prometheus.scrape "sites_externos" {
   forward_to      = [prometheus.remote_write.central.receiver]
   job_name        = "integrations/blackbox/externo"
   scrape_interval = "30s"
-  scrape_timeout  = "15s"
+  scrape_timeout  = "25s"
 }
