@@ -317,8 +317,8 @@ class EspelhoDosModulosTest(unittest.TestCase):
                 blocos[atual].append(linha.rstrip())
             elif re.match(r"^\S", linha) or re.match(r"^  \S", linha):
                 atual = None
-        # proxy_url é só da central (o cliente não usa proxy): fica fora da comparação.
-        return {k: "\n".join(x for x in v if x.strip() and not x.strip().startswith(("#", "proxy_url"))) for k, v in blocos.items()}
+        # proxy_url e timeout são só da central (o cliente não usa proxy e mede com timeout menor): ficam fora da comparação.
+        return {k: "\n".join(x for x in v if x.strip() and not x.strip().startswith(("#", "proxy_url", "timeout"))) for k, v in blocos.items()}
 
     def test_blackbox_externo_espelha_o_cliente(self):
         central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -330,6 +330,22 @@ class EspelhoDosModulosTest(unittest.TestCase):
             self.assertIn(nome, externo)
             self.assertIn(nome, cliente)
             self.assertEqual(externo[nome], cliente[nome], nome)
+
+    def test_timeout_da_sonda_externa_cabe_no_scrape(self):
+        central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(central, "externos-blackbox.yml"), encoding="utf-8") as a:
+            tempos = [int(x) for x in re.findall(r"^    timeout: (\d+)s\s*$", a.read(), re.M)]
+        with open(os.path.join(central, "externos.alloy"), encoding="utf-8") as b:
+            alloy = b.read()
+        scrape = int(re.search(r'scrape_timeout\s*=\s*"(\d+)s"', alloy).group(1))
+        intervalo = int(re.search(r'scrape_interval\s*=\s*"(\d+)s"', alloy).group(1))
+        self.assertEqual(len(tempos), 3)
+        self.assertTrue(all(t > 10 for t in tempos), tempos)
+        self.assertGreater(scrape, max(tempos))
+        with open(os.path.join(central, "proxy-saida-publica.py"), encoding="utf-8") as c:
+            conexao = int(re.search(r"^TEMPO_CONEXAO = (\d+)", c.read(), re.M).group(1))
+        self.assertLessEqual(conexao * 2, min(tempos), "a conexão do proxy não pode consumir mais da metade do timeout da sonda")
+        self.assertLessEqual(scrape, intervalo)
 
     def test_todo_modulo_sai_pelo_proxy(self):
         central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
