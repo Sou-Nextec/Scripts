@@ -28,7 +28,7 @@ ESCUTAR_PADRAO = "0.0.0.0:3128"
 LIMITE_CABECALHO = 32 * 1024
 MAX_CABECALHOS = 100
 TEMPO_CABECALHO = 10
-TEMPO_CONEXAO = 15
+TEMPO_CONEXAO = 10  # orçamento único para conectar, somando todos os endereços do nome
 TEMPO_OCIOSO = 30
 TEMPO_MAXIMO = 60
 MAX_CONEXOES = 64
@@ -94,9 +94,15 @@ class Politica:
             if not self.publico(e):
                 raise Proibido("%s resolve para endereço não público" % host)
         ultimo = None
-        for e in enderecos:
+        relogio = asyncio.get_running_loop().time
+        limite = relogio() + TEMPO_CONEXAO
+        for i, e in enumerate(enderecos):
+            restante = limite - relogio()
+            if restante <= 0:
+                break
             try:
-                return await self.conectar(e, porta)  # no endereço conferido, nunca no nome
+                # Cada endereço tenta com a sua parte do que sobra: sobra tempo para os próximos e para o TLS e a resposta.
+                return await asyncio.wait_for(self.conectar(e, porta), restante / (len(enderecos) - i))  # no endereço conferido, nunca no nome
             except (OSError, asyncio.TimeoutError) as erro:
                 ultimo = erro
         raise Falha("sem conexão (%s)" % ultimo)

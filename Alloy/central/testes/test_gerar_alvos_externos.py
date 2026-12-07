@@ -342,12 +342,10 @@ class EspelhoDosModulosTest(unittest.TestCase):
         self.assertEqual(len(tempos), 3)
         self.assertTrue(all(t > 10 for t in tempos), tempos)
         self.assertGreater(scrape, max(tempos))
+        with open(os.path.join(central, "proxy-saida-publica.py"), encoding="utf-8") as c:
+            conexao = int(re.search(r"^TEMPO_CONEXAO = (\d+)", c.read(), re.M).group(1))
+        self.assertLessEqual(conexao * 2, min(tempos), "a conexão do proxy não pode consumir mais da metade do timeout da sonda")
         self.assertLessEqual(scrape, intervalo)
-
-    def test_proxy_roda_sem_buffer_para_o_log_aparecer(self):
-        central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(central, "proxy-saida-publica.compose.yml"), encoding="utf-8") as a:
-            self.assertIn('"python", "-u", "-I"', a.read())
 
     def test_todo_modulo_sai_pelo_proxy(self):
         central = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

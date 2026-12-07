@@ -223,6 +223,73 @@ class ProxyHttp(unittest.TestCase):
         rodar(caso())
 
 
+class OrcamentoDeConexao(unittest.TestCase):
+    def test_endereco_seguinte_ainda_tem_tempo_depois_de_um_que_trava(self):
+        antes = p.TEMPO_CONEXAO
+        p.TEMPO_CONEXAO = 1.0
+        try:
+            async def caso():
+                tentou = []
+
+                async def resolver(_h, _p):
+                    return ["8.8.8.8", "8.8.4.4"]
+
+                async def conectar(ip, porta):
+                    tentou.append(ip)
+                    if ip == "8.8.8.8":
+                        await asyncio.sleep(30)  # trava: só a sua parte do orçamento
+                    return "ok"
+
+                inicio = asyncio.get_running_loop().time()
+                politica = p.Politica(portas=(80,), resolver=resolver, conectar=conectar)
+                self.assertEqual(await politica.abrir("site.example.com", 80), "ok")
+                self.assertEqual(tentou, ["8.8.8.8", "8.8.4.4"])
+                self.assertLess(asyncio.get_running_loop().time() - inicio, 1.0)
+            rodar(caso())
+        finally:
+            p.TEMPO_CONEXAO = antes
+
+    def test_todos_travados_nao_passam_do_orcamento(self):
+        antes = p.TEMPO_CONEXAO
+        p.TEMPO_CONEXAO = 0.6
+        try:
+            async def caso():
+                async def resolver(_h, _p):
+                    return ["8.8.8.8", "8.8.4.4", "1.1.1.1"]
+
+                async def conectar(ip, porta):
+                    await asyncio.sleep(30)
+
+                inicio = asyncio.get_running_loop().time()
+                politica = p.Politica(portas=(80,), resolver=resolver, conectar=conectar)
+                with self.assertRaises(p.Falha):
+                    await politica.abrir("site.example.com", 80)
+                self.assertLess(asyncio.get_running_loop().time() - inicio, 1.0)
+            rodar(caso())
+        finally:
+            p.TEMPO_CONEXAO = antes
+
+
+class LogDosBloqueios(unittest.TestCase):
+    def test_bloqueio_aparece_no_stderr_sem_precisar_de_flush(self):
+        import contextlib
+        import io
+
+        async def caso():
+            proxy = await p.servir("127.0.0.1", 0, p.Politica())
+            async with proxy:
+                porta = proxy.sockets[0].getsockname()[1]
+                leitor, escritor = await asyncio.open_connection("127.0.0.1", porta)
+                escritor.write(b"GET http://127.0.0.1/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+                await escritor.drain()
+                self.assertIn(b" 403 ", (await asyncio.wait_for(leitor.read(200), 10)).split(b"\r\n")[0] + b" ")
+                escritor.close()
+        erro = io.StringIO()
+        with contextlib.redirect_stderr(erro):
+            rodar(caso())
+        self.assertIn("negado: 127.0.0.1 resolve para endereço não público", erro.getvalue())
+
+
 class ProxyConnect(unittest.TestCase):
     def test_tunel_https_passa_bytes_para_destino_publico(self):
         async def caso():
