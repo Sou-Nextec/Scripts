@@ -28,7 +28,8 @@ ESCUTAR_PADRAO = "0.0.0.0:3128"
 LIMITE_CABECALHO = 32 * 1024
 MAX_CABECALHOS = 100
 TEMPO_CABECALHO = 10
-TEMPO_CONEXAO = 10  # orçamento único para conectar, somando todos os endereços do nome
+TEMPO_CONEXAO = 10  # prazo único para conectar, valendo para o conjunto de endereços do nome
+ATRASO_TENTATIVA = 0.25  # espera antes de abrir a tentativa no endereço seguinte (a anterior continua ativa)
 TEMPO_OCIOSO = 30
 TEMPO_MAXIMO = 60
 MAX_CONEXOES = 64
@@ -93,19 +94,54 @@ class Politica:
         for e in enderecos:
             if not self.publico(e):
                 raise Proibido("%s resolve para endereço não público" % host)
-        ultimo = None
-        relogio = asyncio.get_running_loop().time
-        limite = relogio() + TEMPO_CONEXAO
-        for i, e in enumerate(enderecos):
-            restante = limite - relogio()
-            if restante <= 0:
-                break
-            try:
-                # Cada endereço tenta com a sua parte do que sobra: sobra tempo para os próximos e para o TLS e a resposta.
-                return await asyncio.wait_for(self.conectar(e, porta), restante / (len(enderecos) - i))  # no endereço conferido, nunca no nome
-            except (OSError, asyncio.TimeoutError) as erro:
-                ultimo = erro
+        return await self._primeiro_que_conecta(enderecos, porta)  # sempre no endereço conferido, nunca no nome
+
+    async def _primeiro_que_conecta(self, enderecos, porta):
+        """Tentativas escalonadas: o endereço seguinte entra após ATRASO_TENTATIVA ou assim que o anterior falha,
+        sem cancelar o anterior. Vale a primeira conexão pronta, dentro do prazo TEMPO_CONEXAO do conjunto."""
+        loop = asyncio.get_running_loop()
+        limite = loop.time() + TEMPO_CONEXAO
+        pendentes = set()
+        proximo = 0
+        ultimo = "tempo esgotado"
+        try:
+            while True:
+                if proximo < len(enderecos):
+                    pendentes.add(asyncio.ensure_future(self.conectar(enderecos[proximo], porta)))
+                    proximo += 1
+                restante = limite - loop.time()
+                if not pendentes or restante <= 0:
+                    break
+                espera = min(restante, ATRASO_TENTATIVA) if proximo < len(enderecos) else restante
+                prontos, pendentes = await asyncio.wait(pendentes, timeout=espera, return_when=asyncio.FIRST_COMPLETED)
+                vencedor = None
+                for tarefa in prontos:
+                    try:
+                        conexao = tarefa.result()
+                    except (OSError, asyncio.TimeoutError) as erro:
+                        ultimo = erro
+                        continue
+                    if vencedor is None:
+                        vencedor = conexao
+                    else:
+                        fechar(conexao)
+                if vencedor is not None:
+                    return vencedor
+        finally:
+            for tarefa in pendentes:
+                tarefa.cancel()
+            for resultado in await asyncio.gather(*pendentes, return_exceptions=True):
+                if not isinstance(resultado, BaseException):
+                    fechar(resultado)  # terminou no instante do cancelamento: não deixa a conexão aberta
         raise Falha("sem conexão (%s)" % ultimo)
+
+
+def fechar(conexao):
+    """Fecha o escritor de uma conexão (leitor, escritor) que não vai ser usada."""
+    try:
+        conexao[1].close()
+    except Exception:
+        pass
 
 
 class Proibido(Exception):

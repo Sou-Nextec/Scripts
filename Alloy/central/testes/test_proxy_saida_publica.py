@@ -223,51 +223,136 @@ class ProxyHttp(unittest.TestCase):
         rodar(caso())
 
 
-class OrcamentoDeConexao(unittest.TestCase):
-    def test_endereco_seguinte_ainda_tem_tempo_depois_de_um_que_trava(self):
-        antes = p.TEMPO_CONEXAO
-        p.TEMPO_CONEXAO = 1.0
+class PrazoDeConexao(unittest.TestCase):
+    """Tentativas escalonadas: o endereço seguinte entra sem cancelar o anterior; vale o primeiro que conectar."""
+
+    def rodar_com(self, prazo, atraso, enderecos, conectar):
+        antes = (p.TEMPO_CONEXAO, p.ATRASO_TENTATIVA)
+        p.TEMPO_CONEXAO, p.ATRASO_TENTATIVA = prazo, atraso
         try:
             async def caso():
-                tentou = []
-
                 async def resolver(_h, _p):
-                    return ["8.8.8.8", "8.8.4.4"]
-
-                async def conectar(ip, porta):
-                    tentou.append(ip)
-                    if ip == "8.8.8.8":
-                        await asyncio.sleep(30)  # trava: só a sua parte do orçamento
-                    return "ok"
+                    return enderecos
 
                 inicio = asyncio.get_running_loop().time()
+                politica = p.Politica(portas=(80,), resolver=resolver, conectar=conectar)
+                try:
+                    resultado = await politica.abrir("site.example.com", 80)
+                except p.Falha as erro:
+                    resultado = erro
+                return resultado, asyncio.get_running_loop().time() - inicio
+            return rodar(caso())
+        finally:
+            p.TEMPO_CONEXAO, p.ATRASO_TENTATIVA = antes
+
+    def test_endereco_lento_que_conecta_vale_mesmo_com_o_seguinte_indisponivel(self):
+        # Regressão: dividir o prazo cortava o primeiro endereço (conecta em 0,6 s) quando o segundo falha.
+        async def conectar(ip, porta):
+            if ip == "8.8.8.8":
+                await asyncio.sleep(0.6)
+                return "ok"
+            raise OSError("indisponível")
+
+        resultado, tempo = self.rodar_com(1.0, 0.1, ["8.8.8.8", "8.8.4.4"], conectar)
+        self.assertEqual(resultado, "ok")
+        self.assertLess(tempo, 1.0)
+
+    def test_endereco_lento_que_conecta_vale_mesmo_com_o_seguinte_travado(self):
+        async def conectar(ip, porta):
+            await asyncio.sleep(0.6 if ip == "8.8.8.8" else 30)
+            return "ok"
+
+        resultado, tempo = self.rodar_com(1.0, 0.1, ["8.8.8.8", "8.8.4.4"], conectar)
+        self.assertEqual(resultado, "ok")
+        self.assertLess(tempo, 1.0)
+
+    def test_primeiro_travado_deixa_o_segundo_conectar_logo(self):
+        async def conectar(ip, porta):
+            if ip == "8.8.8.8":
+                await asyncio.sleep(30)
+            return ip
+
+        resultado, tempo = self.rodar_com(1.0, 0.1, ["8.8.8.8", "8.8.4.4"], conectar)
+        self.assertEqual(resultado, "8.8.4.4")
+        self.assertLess(tempo, 0.5)
+
+    def test_falha_rapida_passa_ao_seguinte_sem_esperar_o_atraso(self):
+        async def conectar(ip, porta):
+            if ip == "8.8.8.8":
+                raise ConnectionRefusedError("recusou")
+            return ip
+
+        resultado, tempo = self.rodar_com(2.0, 1.5, ["8.8.8.8", "8.8.4.4"], conectar)
+        self.assertEqual(resultado, "8.8.4.4")
+        self.assertLess(tempo, 0.5)
+
+    def test_todos_travados_nao_passam_do_prazo(self):
+        async def conectar(ip, porta):
+            await asyncio.sleep(30)
+
+        resultado, tempo = self.rodar_com(0.6, 0.1, ["8.8.8.8", "8.8.4.4", "1.1.1.1"], conectar)
+        self.assertIsInstance(resultado, p.Falha)
+        self.assertLess(tempo, 1.0)
+
+    def test_todos_recusados_falham_na_hora(self):
+        async def conectar(ip, porta):
+            raise ConnectionRefusedError("recusou")
+
+        resultado, tempo = self.rodar_com(2.0, 1.5, ["8.8.8.8", "8.8.4.4"], conectar)
+        self.assertIsInstance(resultado, p.Falha)
+        self.assertLess(tempo, 0.5)
+
+    def test_tentativa_perdedora_e_cancelada(self):
+        cancelada = []
+
+        async def conectar(ip, porta):
+            if ip == "8.8.8.8":
+                return "ok"
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                cancelada.append(ip)
+                raise
+
+        async def resolver(_h, _p):
+            return ["8.8.4.4", "8.8.8.8"]
+
+        antes = p.ATRASO_TENTATIVA
+        p.ATRASO_TENTATIVA = 0.05
+        try:
+            async def caso():
                 politica = p.Politica(portas=(80,), resolver=resolver, conectar=conectar)
                 self.assertEqual(await politica.abrir("site.example.com", 80), "ok")
-                self.assertEqual(tentou, ["8.8.8.8", "8.8.4.4"])
-                self.assertLess(asyncio.get_running_loop().time() - inicio, 1.0)
             rodar(caso())
         finally:
-            p.TEMPO_CONEXAO = antes
+            p.ATRASO_TENTATIVA = antes
+        self.assertEqual(cancelada, ["8.8.4.4"])
 
-    def test_todos_travados_nao_passam_do_orcamento(self):
-        antes = p.TEMPO_CONEXAO
-        p.TEMPO_CONEXAO = 0.6
-        try:
-            async def caso():
-                async def resolver(_h, _p):
-                    return ["8.8.8.8", "8.8.4.4", "1.1.1.1"]
+    def test_conexao_que_termina_junto_com_a_vencedora_e_fechada(self):
+        fechadas = []
 
-                async def conectar(ip, porta):
-                    await asyncio.sleep(30)
+        class Escritor:
+            def __init__(self, ip):
+                self.ip = ip
 
-                inicio = asyncio.get_running_loop().time()
-                politica = p.Politica(portas=(80,), resolver=resolver, conectar=conectar)
-                with self.assertRaises(p.Falha):
-                    await politica.abrir("site.example.com", 80)
-                self.assertLess(asyncio.get_running_loop().time() - inicio, 1.0)
-            rodar(caso())
-        finally:
-            p.TEMPO_CONEXAO = antes
+            def close(self):
+                fechadas.append(self.ip)
+
+        iniciadas = []
+        portao = []
+
+        async def conectar(ip, porta):
+            if not portao:
+                portao.append(asyncio.Event())
+            iniciadas.append(ip)
+            if len(iniciadas) == 2:
+                portao[0].set()  # as duas terminam no mesmo instante
+            await portao[0].wait()
+            return ("leitor", Escritor(ip))
+
+        resultado, _ = self.rodar_com(1.0, 0.01, ["8.8.8.8", "8.8.4.4"], conectar)
+        usada = resultado[1].ip
+        self.assertEqual(fechadas, [ip for ip in ("8.8.8.8", "8.8.4.4") if ip != usada])
 
 
 class LogDosBloqueios(unittest.TestCase):
