@@ -1,65 +1,65 @@
 {
-  "commit": "76d06eb91b552df68cc532e9733848081abb3beb",
+  "commit": "fcde67bf924cfc07c7ce3ff2de602f40abed36e7",
   "formato": 1,
   "linux": {
     "alloy": "1.22.0",
     "alloy_binario": {
       "amd64": {
         "sha256": "62d177feb18c9b6ffd636c8273aa82a6afc75a507d096ff951749df23c3176f9",
-        "url": "https://github.com/grafana/alloy/releases/download/v1.22.0/alloy-linux-amd64.zip"
+        "url": "https://noc.nex.tec.br/instalador/alloy/v1.22.0/alloy-linux-amd64.zip"
       },
       "arm64": {
         "sha256": "cc2c4d7bc25d3ef7df8c95395759879ba4eb0d016db068c07dcb7aa88f436ad3",
-        "url": "https://github.com/grafana/alloy/releases/download/v1.22.0/alloy-linux-arm64.zip"
+        "url": "https://noc.nex.tec.br/instalador/alloy/v1.22.0/alloy-linux-arm64.zip"
       }
     },
     "arquivos": {
       "atualizador": {
-        "sha256": "1c3bf5ea64e071aa7d555ef1e1c8b42f4ac91a8a0055a2bef8352d2beec5154e",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/atualizador/nextec-atualizador.py"
+        "sha256": "a59be263c42fb807478efa599a57ff79e8ed118117b916f1279738413fc7b1a5",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/atualizador/nextec-atualizador.py"
       },
       "coleta": {
-        "sha256": "16e5820644c68e134670ec28749cf266a6a94fa29a68776aabe6186d6d4f5126",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/coleta-complementar/coleta-complementar.py"
+        "sha256": "50650cf97cef6b6e72544ecceb50b94906d83fdad05a95ad50e8a00bfc58061b",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/coleta-complementar/coleta-complementar.py"
       },
       "instalador": {
-        "sha256": "676ee689ada67a5393f5d963cb7ef348d94523926e4a49f689c1a0013bc82c09",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/install-nextec-monitoring-linux-v2.sh"
+        "sha256": "39f3ee775326035ca1c0860cf189c0d31dc960af7ec5d1949b6131ecb3478930",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/install-nextec-monitoring-linux-v2.sh"
       }
     }
   },
   "ondas": {
-    "0": "2026-12-01T13:46:48Z",
-    "1": "2026-12-02T13:46:48Z",
+    "0": "2026-12-08T20:34:33Z",
+    "1": "2026-12-10T20:34:33Z",
     "2": null
   },
-  "publicado_em": "2026-12-01T13:46:48Z",
-  "sequencia": 1796132808,
-  "valido_ate": "2026-12-31T13:46:48Z",
-  "versao": "2026.12.01-1",
+  "publicado_em": "2026-12-08T20:34:33Z",
+  "sequencia": 1796762073,
+  "valido_ate": "2027-01-07T20:34:33Z",
+  "versao": "2026.12.08-1",
   "windows": {
     "alloy": {
       "sha256": "83dd891780648dc3aee24b1f0c308a84c549b33c85cd2a805f1dc07e22a1024e",
-      "url": "https://github.com/grafana/alloy/releases/download/v1.22.0/alloy-installer-windows-amd64.exe",
+      "url": "https://noc.nex.tec.br/instalador/alloy/v1.22.0/alloy-installer-windows-amd64.exe",
       "versao": "1.22.0"
     },
     "alloy_anterior": {
       "sha256": "23fcfe3755f02e8a6a83f27149851322ab2b66d584e76d239d9c031f50d3a8f0",
-      "url": "https://github.com/grafana/alloy/releases/download/v1.20.1/alloy-installer-windows-amd64.exe",
+      "url": "https://noc.nex.tec.br/instalador/alloy/v1.20.1/alloy-installer-windows-amd64.exe",
       "versao": "1.20.1"
     },
     "arquivos": {
       "atualizador": {
-        "sha256": "e72c8583dd606fa3a371823e0306bf4b5ad3e7361ed5f99a4582b671e54954d1",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/atualizador/nextec-atualizador.ps1"
+        "sha256": "edb79da5e0e4aa9462450643d292a2b633581f5562be97c1c35ee288d8834f85",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/atualizador/nextec-atualizador.ps1"
       },
       "coleta": {
-        "sha256": "950540bf7b4ea33cef1a45ccdab3453eb4d11b18e9e7293a2bbcc41f4af2f543",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/coleta-complementar/coleta-complementar.ps1"
+        "sha256": "780218d3c5e2c57575cdf202c2a03a9e0ae3926eafb145b93666f0cc50ad6a2a",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/coleta-complementar/coleta-complementar.ps1"
       },
       "instalador": {
-        "sha256": "4f7f81fd77fbcfb922f88ec0228771aa27b10afb4234f661195481b7c96118d0",
-        "url": "https://raw.githubusercontent.com/Sou-Nextec/Scripts/76d06eb91b552df68cc532e9733848081abb3beb/Alloy/install-nextec-monitoring-windows-v2.ps1"
+        "sha256": "036d028fbc2e329c7de0e15dcf3db71975358d9e30c85996b43e2622131e81e4",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/install-nextec-monitoring-windows-v2.ps1"
       }
     }
   }
