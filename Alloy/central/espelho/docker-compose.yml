@@ -1,0 +1,42 @@
+# NEXTEC | ESPELHO DO INSTALADOR DO MONITORAMENTO (stack prod_instalador)
+# Servidor ......: NXT-SRV-APP01
+# Responsável ...: equipe técnica Nextec (noc@nex.tec.br)
+#
+# FINALIDADE
+#   Serve, em somente leitura, o que as máquinas dos clientes baixam para
+#   instalar e atualizar o agente do NOC: instalador, atualizador, Coleta
+#   Complementar, módulos SNMP, manifesto assinado e binários do Grafana
+#   Alloy. O cliente libera só noc.nex.tec.br (443), sem GitHub.
+#
+# EXPOSIÇÃO
+#   Nenhuma porta publicada. O NPM (host noc.nex.tec.br, aba Advanced)
+#   encaminha https://noc.nex.tec.br/instalador/ para instalador_nextec:8080.
+#
+# DADOS
+#   /srv/instalador  conteúdo publicado (montado só leitura). Quem escreve é
+#                    Alloy/atualizador/espelho.py, rodando no computador de
+#                    quem publica (ssh), nunca o container.
+#
+# SUBIR   docker compose -p prod_instalador up -d   (em /opt/stacks/app01/instalador)
+# RECARREGAR depois de mudar o nginx.conf:
+#         docker exec instalador_nextec nginx -s reload
+services:
+  instalador_nextec:
+    image: nginxinc/nginx-unprivileged:1.27.5-alpine
+    container_name: instalador_nextec
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - /srv/instalador:/usr/share/nginx/html:ro
+      - /opt/stacks/app01/instalador/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - proxy_nextec
+networks:
+  proxy_nextec:
+    external: true

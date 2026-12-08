@@ -20,6 +20,11 @@ Comandos (rode da raiz do repositório Scripts):
   publicar --commit SHA --alloy 1.20.1 --chave CAMINHO [--onda1-horas 24] [--validade-dias 30]
       Publica a versão daquele commit: onda 0 na hora, onda 1 depois de
       --onda1-horas, onda 2 só com "aprovar". O commit precisa estar no GitHub.
+      As máquinas baixam tudo do espelho (https://noc.nex.tec.br/instalador),
+      então ANTES de publicar envie o que o manifesto vai citar:
+        python Alloy/atualizador/espelho.py arquivos --commit SHA
+        python Alloy/atualizador/espelho.py alloy --versao 1.22.0 --anterior 1.20.1
+      O publicar confere que o espelho entrega cada arquivo e só então assina.
 
   aprovar --chave CAMINHO
       Libera a versão atual para todos (onda 2).
@@ -35,7 +40,10 @@ Comandos (rode da raiz do repositório Scripts):
       Confere a assinatura do manifesto atual e mostra a situação.
 
 Depois de cada comando que altera arquivo, faça commit e push da pasta
-Alloy/atualizador. As máquinas leem o manifesto da branch main.
+Alloy/atualizador (máquinas ainda não migradas leem o manifesto da main do
+GitHub) e rode "python Alloy/atualizador/espelho.py main". Manifesto,
+assinatura e pausa já vão ao espelho na hora, pelo próprio comando (ssh pelo
+apelido da variável NEXTEC_ESPELHO_SSH, padrão app01-novo; vazia desliga).
 """
 
 import argparse
@@ -53,8 +61,9 @@ import tempfile
 import time
 import urllib.request
 
-REPO_PADRAO = "Sou-Nextec/Scripts"
+ESPELHO_PADRAO = "https://noc.nex.tec.br/instalador"
 PASTA = os.path.join("Alloy", "atualizador")
+ESPELHO_ARQUIVO = os.path.join(PASTA, "espelho.py")
 MANIFESTO = os.path.join(PASTA, "manifesto.json")
 ASSINATURA = MANIFESTO + ".sig"
 PAUSA = os.path.join(PASTA, "pausa.json")
@@ -115,6 +124,30 @@ def carregar_agente():
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
+
+
+def carregar_espelho():
+    """Importa o espelho.py: mesmos endereços e mesma conferência do envio."""
+    spec = importlib.util.spec_from_file_location("nextec_espelho", ESPELHO_ARQUIVO)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def sincronizar_espelho():
+    """Manda manifesto, assinatura e pausa ao espelho na hora (sem esperar o push)."""
+    ssh = os.environ.get("NEXTEC_ESPELHO_SSH", "app01-novo")
+    if not ssh:
+        print("AVISO: NEXTEC_ESPELHO_SSH vazia: o espelho NÃO foi atualizado.")
+        return
+    espelho = carregar_espelho()
+    try:
+        feitos = espelho.sincronizar_controle(ssh, espelho.DESTINO_PADRAO, PASTA)
+    except espelho.ErroEspelho as erro:
+        print("AVISO: o espelho NÃO foi atualizado ({}). Máquinas que leem o espelho não veem esta mudança "
+              "(pausa inclusive) até rodar: python Alloy/atualizador/espelho.py main".format(str(erro).splitlines()[0]))
+        return
+    print("Espelho atualizado: " + ", ".join(feitos))
 
 
 # ---------------------------------------------------------------------------
@@ -270,7 +303,8 @@ def assinar_e_gravar(manifesto, chave_privada):
     with open(ASSINATURA, "w", encoding="ascii", newline="\n") as f:
         f.write(base64.b64encode(assinatura).decode("ascii") + "\n")
     print("Manifesto assinado com a chave {}: versão {}, sequência {}.".format(chave_id, manifesto["versao"], manifesto["sequencia"]))
-    print("Agora: git add {} && git commit -m \"Publica {}\" && git push".format(PASTA, manifesto["versao"]))
+    print("Agora: git add {} && git commit -m \"Publica {}\" && git push && python Alloy/atualizador/espelho.py main".format(PASTA, manifesto["versao"]))
+    sincronizar_espelho()
 
 
 def sha256_no_commit(commit, caminho):
@@ -334,33 +368,43 @@ def cmd_publicar(args):
     }
     if anterior and anterior.get("versao") == manifesto["versao"]:
         falhar("a versão {} já foi publicada; use outro --versao.".format(manifesto["versao"]))
+    espelho = carregar_espelho()
     for sistema, arquivos in ARQUIVOS.items():
         secao = {"arquivos": {}}
         for nome, caminho in arquivos.items():
             secao["arquivos"][nome] = {
-                "url": "https://raw.githubusercontent.com/{}/{}/{}".format(args.repo, commit, caminho),
+                "url": espelho.url_arquivo(args.espelho, commit, caminho),
                 "sha256": sha256_no_commit(commit, caminho),
             }
         manifesto[sistema] = secao
     hashes = sha256_alloy(args.alloy)
-    base = "https://github.com/grafana/alloy/releases/download/v{}/".format(args.alloy)
     manifesto["linux"]["alloy"] = args.alloy
     # Para servidor sem pacote (instalação pelo binário): hash por arquitetura.
     manifesto["linux"]["alloy_binario"] = {
-        arq: {"url": base + nome, "sha256": hashes[nome]} for arq, nome in ALLOY_LINUX.items()
+        arq: {"url": espelho.url_alloy(args.espelho, args.alloy, nome), "sha256": hashes[nome]}
+        for arq, nome in ALLOY_LINUX.items()
     }
     manifesto["windows"]["alloy"] = {
         "versao": args.alloy,
-        "url": base + ALLOY_WINDOWS,
+        "url": espelho.url_alloy(args.espelho, args.alloy, ALLOY_WINDOWS),
         "sha256": hashes[ALLOY_WINDOWS],
     }
     # A volta automática do Windows reinstala o Alloy anterior por este item.
+    # O endereço é refeito no espelho (a versão antiga podia apontar para o GitHub).
     if anterior and isinstance(anterior.get("windows", {}).get("alloy"), dict):
-        alloy_ant = anterior["windows"]["alloy"]
-        if alloy_ant.get("versao") != args.alloy:
+        alloy_ant = dict(anterior["windows"]["alloy"])
+        if alloy_ant.get("versao") == args.alloy:
+            alloy_ant = dict(anterior["windows"].get("alloy_anterior") or {})
+        if alloy_ant.get("versao"):
+            alloy_ant["url"] = espelho.url_alloy(args.espelho, alloy_ant["versao"], ALLOY_WINDOWS)
             manifesto["windows"]["alloy_anterior"] = alloy_ant
-        elif anterior["windows"].get("alloy_anterior"):
-            manifesto["windows"]["alloy_anterior"] = anterior["windows"]["alloy_anterior"]
+
+    if not args.sem_conferir_espelho:
+        print("Conferindo se o espelho entrega cada arquivo do manifesto...")
+        problemas = espelho.conferir_urls(espelho.coletar_urls(manifesto), rapido=False, grandes_so_cabecalho=True)
+        if problemas:
+            falhar("o espelho não entrega tudo o que o manifesto cita:\n  " + "\n  ".join(problemas) +
+                   "\nRode espelho.py arquivos --commit {} e espelho.py alloy --versao {} (--anterior ...) e tente de novo.".format(commit, args.alloy))
 
     assinar_e_gravar(manifesto, args.chave)
     print("Onda 0 (Nextec) liberada agora; onda 1 em {}; onda 2 só com 'aprovar'.".format(manifesto["ondas"]["1"]))
@@ -408,12 +452,14 @@ def cmd_pausar(args):
         json.dump({"pausado": True, "motivo": args.motivo, "desde": data(agora())}, f, ensure_ascii=False, indent=2)
         f.write("\n")
     print("Pausa gravada. git add {} && git commit -m \"Pausa atualizações\" && git push".format(PAUSA))
+    sincronizar_espelho()
 
 
 def cmd_retomar(_args):
     if os.path.exists(PAUSA):
         os.unlink(PAUSA)
     print("Pausa removida. git add -A {} && git commit -m \"Retoma atualizações\" && git push".format(PASTA))
+    sincronizar_espelho()
 
 
 def cmd_verificar(_args):
@@ -444,7 +490,8 @@ def main():
     p.add_argument("--alloy", required=True)
     p.add_argument("--chave", required=True)
     p.add_argument("--versao", default="")
-    p.add_argument("--repo", default=REPO_PADRAO)
+    p.add_argument("--espelho", default=ESPELHO_PADRAO)
+    p.add_argument("--sem-conferir-espelho", action="store_true")
     p.add_argument("--onda1-horas", type=int, default=24)
     p.add_argument("--validade-dias", type=int, default=30)
     p.set_defaults(func=cmd_publicar)

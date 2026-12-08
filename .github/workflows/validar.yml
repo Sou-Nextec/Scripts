@@ -56,6 +56,8 @@ jobs:
         run: python Alloy/testes/snmp-modulos.testes.py
       - name: Testes do publicador do atualizador
         run: python Alloy/testes/atualizador-publicar-senha.testes.py
+      - name: Testes do espelho do instalador (noc.nex.tec.br/instalador)
+        run: python Alloy/testes/espelho-instalador.testes.py
 
   powershell-7:
     name: PowerShell 7 e PSScriptAnalyzer

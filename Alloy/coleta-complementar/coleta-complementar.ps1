@@ -47,13 +47,13 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2.0
 
-$Versao = "1.6.0"
+$Versao = "1.7.0"
 $PastaBase = Join-Path $env:ProgramData "GrafanaLabs\Alloy\coleta-complementar"
 if ([string]::IsNullOrWhiteSpace($Config)) {
     $Config = Join-Path $PastaBase "coleta-complementar.ini"
 }
 
-$UrlsIpPublico = @("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")
+$UrlsIpPublico = @("https://noc.nex.tec.br/instalador/ip", "https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")
 $CausaFirewall = "rede local: firewall sem resposta"
 $CausaGateway = "operadora: gateway sem resposta"
 $CausaSemSaida = "operadora: gateway responde, sem saída para a internet"

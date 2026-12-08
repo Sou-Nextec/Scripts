@@ -206,13 +206,15 @@ Instala só a Coleta Complementar (serviço `coleta-complementar`), sem tocar no
 
 ## Testar uma branch
 
+Envie o commit ao espelho (`python3 Alloy/atualizador/espelho.py arquivos --commit <commit>`) e aponte para ele:
+
 ```bash
-COLETA_URL=https://raw.githubusercontent.com/Sou-Nextec/Scripts/<branch>/Alloy/coleta-complementar/coleta-complementar.py \
+COLETA_URL=https://noc.nex.tec.br/instalador/arquivos/<commit>/Alloy/coleta-complementar/coleta-complementar.py \
   bash install-nextec-monitoring-linux-v2.sh
 ```
 
 ```powershell
-$env:NEXTEC_COLETA_URL = "https://raw.githubusercontent.com/Sou-Nextec/Scripts/<branch>/Alloy/coleta-complementar/coleta-complementar.ps1"
+$env:NEXTEC_COLETA_URL = "https://noc.nex.tec.br/instalador/arquivos/<commit>/Alloy/coleta-complementar/coleta-complementar.ps1"
 ```
 
 ## Histórico
