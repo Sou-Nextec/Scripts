@@ -10,11 +10,22 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
-| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.18.0 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.32.0 |
-| Coleta Complementar | `coleta-complementar/` | 1.6.0 |
-| Atualizador automático | `atualizador/` | 1.0.0 |
+| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.19.0 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.33.0 |
+| Coleta Complementar | `coleta-complementar/` | 1.7.0 |
+| Atualizador automático | `atualizador/` | 1.1.0 |
 
+## 2026-12-08
+
+### Instalador Linux 2.19.0 e Windows 2.33.0, Coleta Complementar 1.7.0, atualizador 1.1.0 e espelho em noc.nex.tec.br
+
+- **Cliente libera só o NOC.** Instalador, módulos SNMP, Coleta Complementar, atualizador, manifesto assinado e binários do Alloy passam a ser baixados de `https://noc.nex.tec.br/instalador/` (container `instalador_nextec` na central, atrás do Nginx Proxy Manager). O GitHub deixa de ser exigido no cliente e o repositório pode ficar privado.
+- **Caminhos do espelho.** `/windows` e `/linux` (atalhos do instalador), `/main/Alloy/...` (cópia da main, com `manifesto.json`, `.sig` e `pausa.json`), `/arquivos/<commit>/Alloy/...` (arquivos fixados que o manifesto assinado cita), `/alloy/v<versão>/` e `/alloy/latest/` (binários do Alloy, conferidos pelo SHA-256 da Grafana na publicação) e `/ip` (IP público de quem consulta).
+- **Segurança igual.** A verificação não muda: manifesto assinado (RSA 4096), SHA-256 de cada arquivo e do Alloy, rejeição de manifesto vencido ou de sequência menor. Só o endereço de download mudou.
+- **Linux.** A primeira instalação por pacote ainda usa `apt.grafana.com` ou `rpm.grafana.com`. Atualização e instalação pelo binário usam o espelho.
+- **IP público.** A primeira consulta é `noc.nex.tec.br/instalador/ip`; ipify, ifconfig.me e icanhazip ficam só como reserva.
+- **Publicação.** `publicar-versao.py` monta as URLs do espelho, confere que o espelho entrega cada arquivo antes de assinar e envia manifesto, assinatura e pausa ao espelho na hora. O novo `espelho.py` envia os arquivos do commit, a cópia da main e os binários do Alloy. Clientes já instalados continuam lendo o manifesto no GitHub até receberem esta versão.
+- **Testes.** `Alloy/testes/espelho-instalador.testes.py`, no CI.
 ## 2026-12-03
 
 ### Instaladores Linux 2.18.0 e Windows 2.32.0, monitoramento duplo de sites

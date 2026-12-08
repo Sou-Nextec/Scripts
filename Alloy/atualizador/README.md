@@ -4,7 +4,7 @@ Mantém o monitoramento de todas as máquinas na versão publicada pela Nextec, 
 
 ## Como funciona
 
-1. Todo dia, de madrugada (01h às 05h no horário de Brasília, com atraso aleatório por máquina; no Linux o fuso fica fixo no timer, no Windows vale o relógio do Windows), o atualizador baixa `manifesto.json` e `manifesto.json.sig` desta pasta, na branch `main`.
+1. Todo dia, de madrugada (01h às 05h no horário de Brasília, com atraso aleatório por máquina; no Linux o fuso fica fixo no timer, no Windows vale o relógio do Windows), o atualizador baixa `manifesto.json` e `manifesto.json.sig` do espelho da Nextec (`https://noc.nex.tec.br/instalador/main/Alloy/atualizador/`, cópia desta pasta na `main`).
 2. Confere a assinatura RSA 4096 com as chaves públicas gravadas **dentro do próprio atualizador**. Sem assinatura válida, nada é aplicado.
 3. Recusa manifesto vencido, manifesto com sequência menor que a já aceita e manifesto com a mesma sequência e conteúdo diferente.
 4. Respeita a pausa (`pausa.json`) e a onda da máquina.
@@ -30,7 +30,7 @@ Para fixar a onda de uma máquina, use `onda = 0`, `1` ou `2` em `/etc/nextec/at
 | Ameaça | Proteção |
 | --- | --- |
 | Interceptar o download | HTTPS com certificado validado; redirecionamento para fora do HTTPS é recusado |
-| Invadir o GitHub ou o servidor e trocar arquivos | Assinatura com chave privada que só existe no computador de quem publica; SHA-256 de cada arquivo dentro do manifesto assinado |
+| Invadir o espelho, o GitHub ou o servidor e trocar arquivos | Assinatura com chave privada que só existe no computador de quem publica; SHA-256 de cada arquivo dentro do manifesto assinado |
 | Reenviar uma versão antiga e vulnerável | Sequência crescente; a máquina recusa número menor e recusa a mesma sequência com conteúdo diferente |
 | Segurar as atualizações para sempre (congelamento) | Manifesto vence em até 30 dias e o NOC alerta 15 dias antes |
 | Usar o publicador para assinar algo forjado | O publicador só assina se o manifesto local for igual ao da `main` e com assinatura válida |
@@ -54,27 +54,36 @@ git add Alloy/atualizador && git commit -m "Chave pública do atualizador" && gi
 ## Publicar uma versão
 
 1. Teste na branch e faça o merge na `main` (`git pull` depois do merge).
-2. Publique o commit da `main`:
+2. Envie ao espelho o que a versão vai citar (arquivos do commit e binários do Alloy, conferidos pelo SHA-256 da Grafana). O computador precisa alcançar a central por `ssh app01-novo`:
 
    ```bash
-   python3 Alloy/atualizador/publicar-versao.py publicar --commit HEAD --alloy 1.20.1 --chave "D:\Chaves Nextec\nextec-atualizador-privada.pem"
+   python3 Alloy/atualizador/espelho.py arquivos --commit HEAD
+   python3 Alloy/atualizador/espelho.py alloy --versao 1.22.0 --anterior 1.20.1
+   ```
+3. Publique o commit da `main`. O publicador confere que o espelho entrega cada arquivo antes de assinar e já envia manifesto, assinatura e pausa ao espelho:
+
+   ```bash
+   python3 Alloy/atualizador/publicar-versao.py publicar --commit HEAD --alloy 1.22.0 --chave "D:\Chaves Nextec\nextec-atualizador-privada.pem"
    git add Alloy/atualizador && git commit -m "Publica versão" && git push
+   python3 Alloy/atualizador/espelho.py main
+   python3 Alloy/atualizador/espelho.py verificar
    ```
 
-   `--alloy` é a versão do Grafana Alloy que vai para a frota (teste antes na onda 0). `--onda1-horas` muda o intervalo até a onda 1.
-3. Acompanhe no painel **NOC › Atualizador da frota**.
-4. Libere para todos:
+   `--alloy` é a versão do Grafana Alloy que vai para a frota (teste antes na onda 0). `--onda1-horas` muda o intervalo até a onda 1. O `git push` continua necessário: máquinas ainda não migradas leem o manifesto na `main` do GitHub.
+4. Acompanhe no painel **NOC › Atualizador da frota**.
+5. Libere para todos:
 
    ```bash
    python3 Alloy/atualizador/publicar-versao.py aprovar --chave "..."
    git add Alloy/atualizador && git commit -m "Aprova versão" && git push
+   python3 Alloy/atualizador/espelho.py main
    ```
 
 ## Outros comandos
 
 | Comando | Para quê |
 | --- | --- |
-| `pausar --motivo "texto"` | Suspende todas as atualizações (não precisa de chave) |
+| `pausar --motivo "texto"` | Suspende todas as atualizações (não precisa de chave). Vai ao espelho na hora; se o ssh falhar o comando avisa, e a pausa só vale lá depois de `espelho.py main` |
 | `retomar` | Remove a pausa |
 | `renovar --chave ...` | Renova o vencimento sem mudar a versão. Rodar quando o NOC avisar |
 | `verificar` | Confere a assinatura e mostra versão, ondas e pausa |
@@ -115,7 +124,7 @@ Start-ScheduledTask -TaskName NextecAtualizador
 | `manifesto_vencido` | Rodar `renovar` |
 | `sem_chave`, `sem_estado` | Atualizador sem chave pública ou máquina sem respostas gravadas: rodar o instalador uma vez |
 | `dotnet_antigo` | Windows com .NET Framework anterior ao 4.6 |
-| `erro_rede`, `falha_download` | Sem acesso ao GitHub naquela noite; tenta de novo na próxima |
+| `erro_rede`, `falha_download` | Sem acesso ao noc.nex.tec.br naquela noite; tenta de novo na próxima |
 
 ## Limites conhecidos
 

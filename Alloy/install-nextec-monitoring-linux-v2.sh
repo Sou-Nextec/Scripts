@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Nextec NOC Monitoring Installer for Linux
-# Versão: 2.17.3 (iDRAC e IP do syslog lidos sem SIGPIPE)
+# Versão: 2.19.0 (downloads pelo espelho da Nextec, noc.nex.tec.br/instalador)
 #
 # USO
 # ---
@@ -56,7 +56,7 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
-INSTALLER_VERSION="2.18.0"
+INSTALLER_VERSION="2.19.0"
 DEFAULT_NOC_HOST="noc.nex.tec.br"
 NOC_HOST="${DEFAULT_NOC_HOST}"
 RW_URL=""
@@ -70,11 +70,11 @@ SNMP_FILE="${CONFIG_DIR}/snmp.yml"
 # Credenciais SNMP do cliente, separadas do módulo do fabricante (público).
 SNMP_AUTH_FILE="${CONFIG_DIR}/snmp-auth.yml"
 # snmp.yml homologados por fabricante. Pode ser sobrescrita para testar uma branch.
-SNMP_REPO_URL="${SNMP_REPO_URL:-https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/snmp}"
+SNMP_REPO_URL="${SNMP_REPO_URL:-https://noc.nex.tec.br/instalador/main/Alloy/snmp}"
 
 # Coleta Complementar Nextec: completa o que o Alloy não coleta sozinho.
 # COLETA_URL pode ser sobrescrita por variável de ambiente para testar uma branch.
-COLETA_URL="${COLETA_URL:-https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/coleta-complementar/coleta-complementar.py}"
+COLETA_URL="${COLETA_URL:-https://noc.nex.tec.br/instalador/main/Alloy/coleta-complementar/coleta-complementar.py}"
 COLETA_BIN="/usr/local/lib/nextec/coleta-complementar.py"
 COLETA_CONFIG_DIR="/etc/coleta-complementar"
 COLETA_CONFIG="${COLETA_CONFIG_DIR}/coleta-complementar.ini"
@@ -90,7 +90,7 @@ SPEEDTEST_BIN="/usr/local/bin/speedtest"
 # Atualizador automático e respostas da instalação.
 NEXTEC_DIR="/etc/nextec"
 ESTADO_INSTALACAO="${NEXTEC_DIR}/instalacao.conf"
-ATUALIZADOR_URL="${ATUALIZADOR_URL:-https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/atualizador/nextec-atualizador.py}"
+ATUALIZADOR_URL="${ATUALIZADOR_URL:-https://noc.nex.tec.br/instalador/main/Alloy/atualizador/nextec-atualizador.py}"
 ATUALIZADOR_BIN="/usr/local/lib/nextec/nextec-atualizador.py"
 ATUALIZADOR_CONFIG="${NEXTEC_DIR}/atualizador.conf"
 ATUALIZADOR_SERVICE="/etc/systemd/system/nextec-atualizador.service"
@@ -1039,8 +1039,8 @@ install_alloy_binary() {
   local tmpdir asset_url archive bin
   tmpdir="$(mktemp -d)"
   archive="${tmpdir}/alloy.zip"
-  asset_url="https://github.com/grafana/alloy/releases/latest/download/alloy-linux-${ARCH}.zip"
-  [[ -n "${ALLOY_VERSAO:-}" ]] && asset_url="https://github.com/grafana/alloy/releases/download/v${ALLOY_VERSAO}/alloy-linux-${ARCH}.zip"
+  asset_url="https://noc.nex.tec.br/instalador/alloy/latest/alloy-linux-${ARCH}.zip"
+  [[ -n "${ALLOY_VERSAO:-}" ]] && asset_url="https://noc.nex.tec.br/instalador/alloy/v${ALLOY_VERSAO}/alloy-linux-${ARCH}.zip"
 
   info "Usando binário oficial do Alloy como fallback."
   curl -fL --retry 3 --connect-timeout 15 "$asset_url" -o "$archive"
@@ -1829,7 +1829,7 @@ dica() { echo -e "  ${DIM}$*${NC}"; }
 # IP público de saída agora (o do link em uso). Vazio se não conseguir.
 ip_publico_atual() {
   local url ip
-  for url in https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com; do
+  for url in https://noc.nex.tec.br/instalador/ip https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com; do
     ip="$(curl -fsS --max-time 5 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
     if is_ipv4 "$ip" || [[ "$ip" =~ ^[0-9A-Fa-f:]+:[0-9A-Fa-f:]*$ ]]; then
       printf '%s' "$ip"
@@ -3334,7 +3334,7 @@ snmp_ler_credencial() {
   snmp_guardar_auth "$bloco"
 }
 
-# Baixa o snmp.yml homologado do fabricante. Sem acesso ao GitHub, aceita um
+# Baixa o snmp.yml homologado do fabricante. Sem acesso ao servidor da Nextec, aceita um
 # caminho local. Define SNMP_FONTE (vazio se o operador desistir).
 snmp_obter_fabricante() {
   local fab="$1" destino caminho

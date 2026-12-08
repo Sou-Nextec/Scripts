@@ -33,8 +33,8 @@
 
     Codificação: UTF-8 com BOM.
 
-    Execução direta do GitHub (sem baixar o arquivo):
-      $u = "https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/install-nextec-monitoring-windows-v2.ps1"
+    Execução direta do espelho da Nextec (sem baixar o arquivo):
+      $u = "https://noc.nex.tec.br/instalador/windows"
       & ([scriptblock]::Create((irm $u).TrimStart([char]0xFEFF)))
 
     Parâmetros vão no fim da linha, por exemplo -Simular ou -Console.
@@ -47,6 +47,10 @@
     -------------------------------------------------------------------------
     HISTÓRICO
     -------------------------------------------------------------------------
+    2.33.0 Downloads pelo espelho da Nextec (noc.nex.tec.br/instalador):
+           instalador, módulos SNMP, Coleta Complementar, atualizador e
+           instalador do Alloy deixam de depender do GitHub. O IP público é
+           consultado primeiro no próprio NOC.
     2.31.0 Serviços extras por servidor. -ServicosExtras recebe nomes de
            serviço (como em Get-Service) que o NOC passa a acompanhar além
            da lista padrão. A lista fica no cabeçalho do config.alloy
@@ -391,7 +395,7 @@ $ProgressPreference = "SilentlyContinue"
 # CONSTANTES E VARIÁVEIS GLOBAIS
 # ==============================================================================
 
-$InstallerVersion = "2.32.0"
+$InstallerVersion = "2.33.0"
 
 # SYSTEM e Administradores locais, os únicos com acesso às credenciais do NOC.
 # Por SID porque os nomes mudam com o idioma do Windows.
@@ -418,7 +422,7 @@ $SnmpAuthFile = Join-Path $AlloyDir "snmp-auth.yml"
 
 # Repositório Nextec com os snmp.yml homologados por fabricante. Usado para
 # baixar o arquivo certo sem depender de o operador já ter uma cópia local.
-$NextecSnmpRepoBaseUrl = "https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/snmp"
+$NextecSnmpRepoBaseUrl = "https://noc.nex.tec.br/instalador/main/Alloy/snmp"
 # Em ordem alfabética, como aparece para o técnico. Tipo é o "tipo" sugerido
 # quando o técnico escolhe o fabricante (catálogo do documento 02).
 $NextecSnmpVendors = [ordered]@{
@@ -859,7 +863,7 @@ $SpeedtestLegadoNomes = @($SpeedtestTaskName, "nextec-speedtest")
 # repositório Scripts; roda por tarefa agendada como SYSTEM e só grava
 # arquivos locais (métricas .prom e eventos em JSON). Quem envia é o Alloy.
 # NEXTEC_COLETA_URL permite testar uma branch sem alterar o instalador.
-$ColetaUrl = if ($env:NEXTEC_COLETA_URL) { $env:NEXTEC_COLETA_URL } else { "https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/coleta-complementar/coleta-complementar.ps1" }
+$ColetaUrl = if ($env:NEXTEC_COLETA_URL) { $env:NEXTEC_COLETA_URL } else { "https://noc.nex.tec.br/instalador/main/Alloy/coleta-complementar/coleta-complementar.ps1" }
 $ColetaDir = Join-Path $ProgramDataDir "coleta-complementar"
 $ColetaScript = Join-Path $ColetaDir "coleta-complementar.ps1"
 $ColetaConfig = Join-Path $ColetaDir "coleta-complementar.ini"
@@ -888,10 +892,10 @@ $AtualizadorDir = Join-Path $NextecDataDir "atualizador"
 $AtualizadorScript = Join-Path $AtualizadorDir "nextec-atualizador.ps1"
 $AtualizadorConfig = Join-Path $NextecDataDir "atualizador.conf"
 $AtualizadorTaskName = "NextecAtualizador"
-$AtualizadorUrl = if ($env:NEXTEC_ATUALIZADOR_URL) { $env:NEXTEC_ATUALIZADOR_URL } else { "https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/atualizador/nextec-atualizador.ps1" }
+$AtualizadorUrl = if ($env:NEXTEC_ATUALIZADOR_URL) { $env:NEXTEC_ATUALIZADOR_URL } else { "https://noc.nex.tec.br/instalador/main/Alloy/atualizador/nextec-atualizador.ps1" }
 
 $RegistryPath = "HKLM:\SOFTWARE\GrafanaLabs\Alloy"
-$LatestInstallerUrl = "https://github.com/grafana/alloy/releases/latest/download/alloy-installer-windows-amd64.exe"
+$LatestInstallerUrl = "https://noc.nex.tec.br/instalador/alloy/latest/alloy-installer-windows-amd64.exe"
 
 $script:ConfigBackup = $null
 $script:AuxiliaryBackups = @()
@@ -5458,7 +5462,7 @@ function Read-SnmpTargets {
     }
 
     $temArquivoInstalado = Test-Path -LiteralPath $SnmpFile -PathType Leaf
-    $opcoesOrigem = @("Baixar do repositório Nextec (GitHub)","Informar caminho local")
+    $opcoesOrigem = @("Baixar do servidor da Nextec (noc.nex.tec.br)","Informar caminho local")
 
     if ($temArquivoInstalado) {
         $opcoesOrigem += "Usar o snmp.yml já instalado neste host"
@@ -7325,7 +7329,7 @@ function Get-NextecVelocidadeTexto {
 
 function Get-NextecIpPublico {
     # IP público de saída agora (o do link em uso). Vazio se não conseguir.
-    foreach ($url in @("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")) {
+    foreach ($url in @("https://noc.nex.tec.br/instalador/ip", "https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com")) {
         try {
             $pedido = [Net.HttpWebRequest]::Create($url)
             $pedido.Timeout = 5000

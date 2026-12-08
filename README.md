@@ -2,10 +2,10 @@
 
 ## Instalador de monitoramento Windows
 
-Executar em PowerShell como Administrador, direto do GitHub:
+Executar em PowerShell como Administrador, direto do servidor da Nextec:
 
 ```powershell
-$u = "https://raw.githubusercontent.com/Sou-Nextec/Scripts/main/Alloy/install-nextec-monitoring-windows-v2.ps1"
+$u = "https://noc.nex.tec.br/instalador/windows"
 & ([scriptblock]::Create((irm $u).TrimStart([char]0xFEFF)))
 ```
 

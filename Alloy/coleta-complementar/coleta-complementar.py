@@ -63,7 +63,7 @@ import xmlrpc.client
 from xml.sax.saxutils import escape as xml_escape
 from datetime import datetime, timedelta, timezone
 
-VERSAO = "1.6.0"
+VERSAO = "1.7.0"
 
 CONFIG_PADRAO = "/etc/coleta-complementar/coleta-complementar.ini"
 DIR_DADOS_PADRAO = "/var/lib/coleta-complementar"
@@ -71,6 +71,7 @@ ARQ_EVENTOS_PADRAO = "/var/log/coleta-complementar/eventos.jsonl"
 TAMANHO_MAX_EVENTOS = 10 * 1024 * 1024
 
 URLS_IP_PUBLICO = [
+    "https://noc.nex.tec.br/instalador/ip",
     "https://api.ipify.org",
     "https://ifconfig.me/ip",
     "https://icanhazip.com",
