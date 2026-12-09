@@ -1,4 +1,4 @@
-# Changelog do monitoramento Nextec
+﻿# Changelog do monitoramento Nextec
 
 O que mudou nos instaladores, na Coleta Complementar e no atualizador automático. As entradas mais recentes ficam no topo.
 
@@ -11,9 +11,15 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
 | Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.19.0 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.33.0 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.33.1 |
 | Coleta Complementar | `coleta-complementar/` | 1.7.0 |
-| Atualizador automático | `atualizador/` | 1.1.0 |
+| Atualizador automático | `atualizador/` | 1.1.1 |
+
+## 2026-12-09
+
+### Instalador Windows 2.33.1 e atualizador 1.1.1
+
+- **Reinício do Alloy com limite de tempo.** O reinício do serviço usava `Restart-Service`, que espera a parada sem limite. Em 10/10 e 09/12/2026 o Alloy ficou em "Stop Pending" (processo filho preso) e a instalação esperou até o atualizador desistir (código 124), deixando o servidor sem enviar dados ao NOC. Agora o serviço tem 120 s para parar; passado isso, os processos dele são encerrados à força e o serviço é iniciado. A volta da versão anterior (rollback) do atualizador usa o mesmo limite.
 
 ## 2026-12-08
 

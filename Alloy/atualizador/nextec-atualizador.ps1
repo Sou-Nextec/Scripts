@@ -36,7 +36,10 @@ Set-StrictMode -Version 3.0
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$script:Versao = "1.1.0"
+$script:Versao = "1.1.1"
+
+# Processos do serviço Alloy, encerrados à força se o serviço não parar (Restart-ServicoComLimite).
+$script:AlloyProcessosServico = @("alloy-windows-amd64", "alloy-service-windows-amd64")
 
 # ---------------------------------------------------------------------------
 # Chaves públicas confiáveis (RSA, módulo em hexadecimal).
@@ -620,6 +623,58 @@ function Invoke-Instalador($Arquivos, $Manifesto) {
     return $codigo
 }
 
+function Invoke-Taskkill {
+    param([Parameter(Mandatory)][int]$ProcessId)
+
+    & (Join-Path $env:SystemRoot "System32\taskkill.exe") /T /F /PID $ProcessId 2>&1 | Out-Null
+}
+
+function Restart-ServicoComLimite {
+    <#
+        Reinicia um serviço sem esperar para sempre (mesma regra do instalador). A volta da
+        versão anterior não pode ficar presa no Stop Pending do Alloy. Aqui o serviço tem
+        $LimiteSegundos para parar; passado isso, os processos dele são encerrados à força e o
+        serviço é iniciado.
+    #>
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Nome,
+        [int]$LimiteSegundos = 120,
+        [string[]]$NomesProcesso = @()
+    )
+
+    $servico = Get-Service -Name $Nome -ErrorAction Stop
+
+    if ($servico.Status -ne "Stopped") {
+        try { $servico.Stop() }
+        catch { Write-Log "aviso" ("Pedido de parada do serviço {0} não aceito: {1}" -f $Nome, $_.Exception.Message) }
+
+        try {
+            $servico.WaitForStatus("Stopped", [TimeSpan]::FromSeconds($LimiteSegundos))
+        }
+        catch [System.ServiceProcess.TimeoutException] {
+            Write-Log "aviso" ("Serviço {0} não parou em {1} s. Encerrando os processos dele à força." -f $Nome, $LimiteSegundos)
+
+            $dados = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $Nome) -ErrorAction SilentlyContinue
+            if ($null -ne $dados -and $dados.ProcessId -gt 0) {
+                Invoke-Taskkill -ProcessId $dados.ProcessId
+            }
+            foreach ($processo in $NomesProcesso) {
+                Get-Process -Name $processo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            }
+
+            $servico.Refresh()
+            try {
+                $servico.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+            }
+            catch [System.ServiceProcess.TimeoutException] {
+                throw ("O serviço {0} continua parando (Stop Pending) mesmo depois de encerrar os processos. Reiniciar o servidor." -f $Nome)
+            }
+        }
+    }
+
+    Start-Service -Name $Nome
+}
+
 function Invoke-Aplicacao($Manifesto) {
     $pasta = Join-Path $script:Staging ([string]$Manifesto.versao)
     if (Test-Path -LiteralPath $pasta) { Remove-Item -LiteralPath $pasta -Recurse -Force }
@@ -665,10 +720,12 @@ function Invoke-Aplicacao($Manifesto) {
         Restore-Backup $backup
     }
     catch {
-        Restart-Service -Name "Alloy" -Force -ErrorAction SilentlyContinue
+        try { Restart-ServicoComLimite -Nome "Alloy" -NomesProcesso $script:AlloyProcessosServico }
+        catch { Write-Log "erro" ("não foi possível reiniciar o Alloy: {0}" -f $_.Exception.Message) }
         return @("falha_rollback", ("{0}; a volta automática falhou: {1} (backup em {2})" -f $motivo, $_.Exception.Message, $backup))
     }
-    Restart-Service -Name "Alloy" -Force -ErrorAction SilentlyContinue
+    try { Restart-ServicoComLimite -Nome "Alloy" -NomesProcesso $script:AlloyProcessosServico }
+    catch { Write-Log "erro" ("não foi possível reiniciar o Alloy: {0}" -f $_.Exception.Message) }
     if (Wait-Saude) {
         Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
         return @("falha_instalacao", ("{0}; versão anterior restaurada" -f $motivo))

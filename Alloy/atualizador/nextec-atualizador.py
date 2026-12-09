@@ -49,7 +49,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.1.0"
+VERSAO = "1.1.1"
 
 # ---------------------------------------------------------------------------
 # Chaves públicas confiáveis (RSA, módulo em hexadecimal).

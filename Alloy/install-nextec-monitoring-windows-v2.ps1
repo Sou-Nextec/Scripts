@@ -47,6 +47,9 @@
     -------------------------------------------------------------------------
     HISTÓRICO
     -------------------------------------------------------------------------
+    2.33.1 Reinício do serviço Alloy com limite de tempo. Se o serviço não
+           parar em 120 s (Stop Pending), os processos dele são encerrados
+           à força e o serviço é iniciado, em vez de esperar sem fim.
     2.33.0 Downloads pelo espelho da Nextec (noc.nex.tec.br/instalador):
            instalador, módulos SNMP, Coleta Complementar, atualizador e
            instalador do Alloy deixam de depender do GitHub. O IP público é
@@ -395,7 +398,10 @@ $ProgressPreference = "SilentlyContinue"
 # CONSTANTES E VARIÁVEIS GLOBAIS
 # ==============================================================================
 
-$InstallerVersion = "2.33.0"
+$InstallerVersion = "2.33.1"
+
+# Processos do serviço Alloy, encerrados à força se o serviço não parar (Restart-ServicoComLimite).
+$script:AlloyProcessosServico = @("alloy-windows-amd64", "alloy-service-windows-amd64")
 
 # SYSTEM e Administradores locais, os únicos com acesso às credenciais do NOC.
 # Por SID porque os nomes mudam com o idioma do Windows.
@@ -8885,6 +8891,59 @@ function Set-AlloyServiceRecovery {
     }
 }
 
+function Invoke-NextecTaskkill {
+    param([Parameter(Mandatory)][int]$ProcessId)
+
+    & (Join-Path $env:SystemRoot "System32\taskkill.exe") /T /F /PID $ProcessId 2>&1 | Out-Null
+}
+
+function Restart-ServicoComLimite {
+    <#
+        Reinicia um serviço sem esperar para sempre. O Restart-Service espera a parada sem limite:
+        em 10/10 e 09/12/2026 o Alloy ficou em "Stop Pending" (processo filho preso) e a instalação
+        esperou até o atualizador desistir, deixando o agente sem enviar dados. Aqui o serviço tem
+        $LimiteSegundos para parar; passado isso, os processos dele são encerrados à força e o
+        serviço é iniciado.
+    #>
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Nome,
+        [int]$LimiteSegundos = 120,
+        [string[]]$NomesProcesso = @()
+    )
+
+    $servico = Get-Service -Name $Nome -ErrorAction Stop
+
+    if ($servico.Status -ne "Stopped") {
+        try { $servico.Stop() }
+        catch { Write-Warn ("Pedido de parada do serviço {0} não aceito: {1}" -f $Nome, $_.Exception.Message) }
+
+        try {
+            $servico.WaitForStatus("Stopped", [TimeSpan]::FromSeconds($LimiteSegundos))
+        }
+        catch [System.ServiceProcess.TimeoutException] {
+            Write-Warn ("Serviço {0} não parou em {1} s. Encerrando os processos dele à força." -f $Nome, $LimiteSegundos)
+
+            $dados = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $Nome) -ErrorAction SilentlyContinue
+            if ($null -ne $dados -and $dados.ProcessId -gt 0) {
+                Invoke-NextecTaskkill -ProcessId $dados.ProcessId
+            }
+            foreach ($processo in $NomesProcesso) {
+                Get-Process -Name $processo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            }
+
+            $servico.Refresh()
+            try {
+                $servico.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+            }
+            catch [System.ServiceProcess.TimeoutException] {
+                throw ("O serviço {0} continua parando (Stop Pending) mesmo depois de encerrar os processos. Reiniciar o servidor." -f $Nome)
+            }
+        }
+    }
+
+    Start-Service -Name $Nome
+}
+
 function Restart-AlloyService {
     Write-Step "Reiniciando serviço Alloy"
 
@@ -8896,11 +8955,11 @@ function Restart-AlloyService {
 
     Set-AlloyServiceRecovery -ServiceName $service.Name
 
-    if ($service.Status -eq "Running") {
-        Restart-Service -Name $service.Name -Force
+    if ($service.Status -eq "Stopped") {
+        Start-Service -Name $service.Name
     }
     else {
-        Start-Service -Name $service.Name
+        Restart-ServicoComLimite -Nome $service.Name -NomesProcesso $script:AlloyProcessosServico
     }
 
     $deadline = (Get-Date).AddSeconds(30)
@@ -9098,7 +9157,8 @@ function Restore-Configuration {
         $service = Get-AlloyService
 
         if ($null -ne $service -and $restored) {
-            Restart-Service -Name $service.Name -Force -ErrorAction SilentlyContinue
+            try { Restart-ServicoComLimite -Nome $service.Name -NomesProcesso $script:AlloyProcessosServico }
+            catch { Write-Warn ("Não foi possível reiniciar o serviço {0}: {1}" -f $service.Name, $_.Exception.Message) }
         }
         elseif (-not $restored) {
             Write-Warn "Serviço Alloy NÃO foi reiniciado: não há configuração válida para carregar."
