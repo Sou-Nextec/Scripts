@@ -95,6 +95,11 @@ public class ServicoFalsoNextec {
 "@ -ReferencedAssemblies ([System.ServiceProcess.ServiceController].Assembly.Location)
 }
 
+# Fora do Windows o ServiceController é um stub que lança PlatformNotSupportedException ao criar
+# o TimeoutException: os casos que dependem dele só rodam no Windows.
+$script:timeoutDisponivel = $false
+try { $null = New-Object System.ServiceProcess.TimeoutException 'teste'; $script:timeoutDisponivel = $true } catch { $script:timeoutDisponivel = $false }
+
 function New-ServicoFalso([string]$status, [bool]$trava, [bool]$preso, $dependentes = @()) {
     $o = New-Object ServicoFalsoNextec
     $o.Status = $status
@@ -147,6 +152,7 @@ function Testar-Parada([string]$rotulo, [string]$nomeFuncaoTaskkill, $ast) {
     Conferir "${rotulo}: não encerrou processo à força" ((-not $script:matou) -and $script:processosParados.Count -eq 0)
     Conferir "${rotulo}: iniciou o serviço uma vez" ($script:iniciados -eq 1) "iniciados: $($script:iniciados)"
 
+    if ($script:timeoutDisponivel) {
     Write-Host "Parte 4 ($rotulo): Stop Pending"
     & $reiniciar
     $script:servico = New-ServicoFalso 'StopPending' $true $false
@@ -164,6 +170,10 @@ function Testar-Parada([string]$rotulo, [string]$nomeFuncaoTaskkill, $ast) {
     Conferir "${rotulo}: falha com mensagem clara" ($mensagem -match 'Stop Pending') $mensagem
     Conferir "${rotulo}: não inicia serviço preso" ($script:iniciados -eq 0) "iniciados: $($script:iniciados)"
 
+    } else {
+        Write-Host '  pulado: o TimeoutException do ServiceController só pode ser criado no Windows'
+    }
+
     Write-Host "Parte 6 ($rotulo): serviço já parado"
     & $reiniciar
     $script:servico = New-ServicoFalso 'Stopped' $false $false
@@ -171,6 +181,7 @@ function Testar-Parada([string]$rotulo, [string]$nomeFuncaoTaskkill, $ast) {
     Conferir "${rotulo}: não pede parada" (-not $script:servico.PediuParada)
     Conferir "${rotulo}: só inicia" (($script:iniciados -eq 1) -and (-not $script:matou))
 
+    if ($script:timeoutDisponivel) {
     Write-Host "Parte 8 (${rotulo}): taskkill falha"
     & $reiniciar
     $script:taskkillFalha = $true
@@ -180,6 +191,10 @@ function Testar-Parada([string]$rotulo, [string]$nomeFuncaoTaskkill, $ast) {
     Conferir "${rotulo}: falha do taskkill não interrompe a recuperação" ($mensagem -eq '') $mensagem
     Conferir "${rotulo}: encerra pelo nome mesmo com o taskkill falhando" ($script:processosParados -contains 'alloy-windows-amd64')
     Conferir "${rotulo}: inicia o serviço depois" ($script:iniciados -eq 1) "iniciados: $($script:iniciados)"
+
+    } else {
+        Write-Host '  pulado: o TimeoutException do ServiceController só pode ser criado no Windows'
+    }
 
     Write-Host "Parte 9 (${rotulo}): serviços dependentes"
     & $reiniciar
