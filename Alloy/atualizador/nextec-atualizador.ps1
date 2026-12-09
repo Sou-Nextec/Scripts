@@ -626,7 +626,13 @@ function Invoke-Instalador($Arquivos, $Manifesto) {
 function Invoke-Taskkill {
     param([Parameter(Mandatory)][int]$ProcessId)
 
-    & (Join-Path $env:SystemRoot "System32\taskkill.exe") /T /F /PID $ProcessId 2>&1 | Out-Null
+    # Com $ErrorActionPreference = "Stop", o stderr do executável nativo vira erro terminante no
+    # Windows PowerShell 5.1 (ex.: PID que sumiu antes do taskkill). A falha aqui não pode
+    # interromper o resto da recuperação.
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { & (Join-Path $env:SystemRoot "System32\taskkill.exe") /T /F /PID $ProcessId 2>&1 | Out-Null }
+    finally { $ErrorActionPreference = $anterior }
 }
 
 function Restart-ServicoComLimite {
@@ -644,7 +650,13 @@ function Restart-ServicoComLimite {
 
     $servico = Get-Service -Name $Nome -ErrorAction Stop
 
+    $dependentes = @()
+
     if ($servico.Status -ne "Stopped") {
+        # Stop() também para os serviços que dependem deste; o Restart-Service os religava.
+        try { $dependentes = @($servico.DependentServices | Where-Object { $_.Status -eq "Running" } | ForEach-Object { $_.Name }) }
+        catch { Write-Log "aviso" ("Não foi possível listar os serviços dependentes de {0}: {1}" -f $Nome, $_.Exception.Message) }
+
         try { $servico.Stop() }
         catch { Write-Log "aviso" ("Pedido de parada do serviço {0} não aceito: {1}" -f $Nome, $_.Exception.Message) }
 
@@ -656,7 +668,8 @@ function Restart-ServicoComLimite {
 
             $dados = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $Nome) -ErrorAction SilentlyContinue
             if ($null -ne $dados -and $dados.ProcessId -gt 0) {
-                Invoke-Taskkill -ProcessId $dados.ProcessId
+                try { Invoke-Taskkill -ProcessId $dados.ProcessId }
+                catch { Write-Log "aviso" ("taskkill falhou para o serviço {0}: {1}" -f $Nome, $_.Exception.Message) }
             }
             foreach ($processo in $NomesProcesso) {
                 Get-Process -Name $processo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -673,6 +686,11 @@ function Restart-ServicoComLimite {
     }
 
     Start-Service -Name $Nome
+
+    foreach ($dependente in $dependentes) {
+        try { Start-Service -Name $dependente -ErrorAction Stop }
+        catch { Write-Log "aviso" ("Serviço dependente {0} não voltou a iniciar: {1}" -f $dependente, $_.Exception.Message) }
+    }
 }
 
 function Invoke-Aplicacao($Manifesto) {

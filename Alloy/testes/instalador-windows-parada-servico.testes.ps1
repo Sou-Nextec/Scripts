@@ -57,25 +57,34 @@ $limitePadraoAtu = $fnAtualizador.Body.ParamBlock.Parameters | Where-Object { $_
 Conferir 'atualizador: limite padrão de 120 s' ($limitePadraoAtu.DefaultValue.Extent.Text -eq '120') $limitePadraoAtu.DefaultValue.Extent.Text
 
 Write-Host 'Parte 2: TimeoutException real do ServiceController'
-$rodando = Get-Service | Where-Object { $_.Status -eq 'Running' } | Select-Object -First 1
-$capturou = $false
-try {
-    try { $rodando.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(1)) }
-    catch [System.ServiceProcess.TimeoutException] { $capturou = $true }
-} catch { }
-Conferir 'catch tipado pega o TimeoutException do WaitForStatus' $capturou
+if ($env:OS -eq 'Windows_NT') {
+    $rodando = Get-Service | Where-Object { $_.Status -eq 'Running' } | Select-Object -First 1
+    $capturou = $false
+    try {
+        try { $rodando.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(1)) }
+        catch [System.ServiceProcess.TimeoutException] { $capturou = $true }
+    } catch { }
+    Conferir 'catch tipado pega o TimeoutException do WaitForStatus' $capturou
+} else {
+    Write-Host '  pulado fora do Windows (Get-Service só existe no Windows)'
+}
 
 # Serviço falso em C#, para o TimeoutException chegar como no ServiceController de verdade.
 # Trava = não para no primeiro pedido; Preso = não para nem depois de encerrar à força.
 if (-not ('ServicoFalsoNextec' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
+public class ServicoDependenteFalso {
+    public string Name;
+    public string Status;
+}
 public class ServicoFalsoNextec {
     public string Status;
     public bool Trava;
     public bool Preso;
     public bool Matou;
     public bool PediuParada;
+    public ServicoDependenteFalso[] DependentServices = new ServicoDependenteFalso[0];
     public void Stop() { PediuParada = true; }
     public void Refresh() { }
     public void WaitForStatus(string estado, TimeSpan tempo) {
@@ -86,29 +95,49 @@ public class ServicoFalsoNextec {
 "@ -ReferencedAssemblies ([System.ServiceProcess.ServiceController].Assembly.Location)
 }
 
-function New-ServicoFalso([string]$status, [bool]$trava, [bool]$preso) {
+function New-ServicoFalso([string]$status, [bool]$trava, [bool]$preso, $dependentes = @()) {
     $o = New-Object ServicoFalsoNextec
     $o.Status = $status
     $o.Trava = $trava
     $o.Preso = $preso
+    $o.DependentServices = [ServicoDependenteFalso[]]@($dependentes)
     return $o
+}
+
+function New-Dependente([string]$nome, [string]$status) {
+    $d = New-Object ServicoDependenteFalso
+    $d.Name = $nome
+    $d.Status = $status
+    return $d
 }
 
 function Testar-Parada([string]$rotulo, [string]$nomeFuncaoTaskkill, $ast) {
     . ([scriptblock]::Create((Corpo-Funcao $ast $nomeFuncaoTaskkill)))
     . ([scriptblock]::Create((Corpo-Funcao $ast 'Restart-ServicoComLimite')))
 
+    Write-Host "Parte 7 (${rotulo}): taskkill real com PID inexistente"
+    if ($env:OS -eq 'Windows_NT') {
+        $anterior = $ErrorActionPreference
+        $ErrorActionPreference = 'Stop'
+        $erro = ''
+        try { & $nomeFuncaoTaskkill -ProcessId 2147483000 } catch { $erro = $_.Exception.Message }
+        finally { $ErrorActionPreference = $anterior }
+        Conferir "${rotulo}: taskkill com PID inexistente não gera erro terminante" ($erro -eq '') $erro
+    } else {
+        Write-Host '  pulado fora do Windows (taskkill.exe só existe no Windows)'
+    }
+
     # Substitutos dos comandos que tocam o sistema (definidos depois das funções reais).
     function Get-Service { param($Name, $ErrorAction) return $script:servico }
     function Get-CimInstance { param($ClassName, $Filter, $ErrorAction) return [pscustomobject]@{ ProcessId = 4321 } }
     function Get-Process { param($Name, $ErrorAction) return [pscustomobject]@{ Name = $Name } }
-    function Stop-Process { param([Parameter(ValueFromPipeline)]$InputObject, [switch]$Force) process { $script:processosParados += $InputObject.Name } }
-    function Start-Service { param($Name) $script:iniciados++ }
+    function Stop-Process { param([Parameter(ValueFromPipeline)]$InputObject, [switch]$Force) process { $script:processosParados += $InputObject.Name; $script:matou = $true; $script:servico.Matou = $true } }
+    function Start-Service { [CmdletBinding()] param($Name) $script:iniciados++; $script:nomesIniciados += $Name; if ($script:falhaIniciar -contains $Name) { throw "falha ao iniciar $Name" } }
     function Write-Warn { param($Mensagem) $script:avisos++ }
     function Write-Log { param($Nivel, $Mensagem) $script:avisos++ }
-    Set-Item -Path "function:$nomeFuncaoTaskkill" -Value { param($ProcessId) $script:taskkillPid = $ProcessId; $script:matou = $true; $script:servico.Matou = $true }
+    Set-Item -Path "function:$nomeFuncaoTaskkill" -Value { param($ProcessId) $script:taskkillPid = $ProcessId; if ($script:taskkillFalha) { throw "taskkill falhou" }; $script:matou = $true; $script:servico.Matou = $true }
 
-    $reiniciar = { $script:matou = $false; $script:taskkillPid = 0; $script:processosParados = @(); $script:iniciados = 0; $script:avisos = 0 }
+    $reiniciar = { $script:matou = $false; $script:taskkillPid = 0; $script:processosParados = @(); $script:iniciados = 0; $script:avisos = 0; $script:nomesIniciados = @(); $script:taskkillFalha = $false; $script:falhaIniciar = @() }
 
     Write-Host "Parte 3 ($rotulo): parada normal"
     & $reiniciar
@@ -141,6 +170,30 @@ function Testar-Parada([string]$rotulo, [string]$nomeFuncaoTaskkill, $ast) {
     Restart-ServicoComLimite -Nome 'Alloy'
     Conferir "${rotulo}: não pede parada" (-not $script:servico.PediuParada)
     Conferir "${rotulo}: só inicia" (($script:iniciados -eq 1) -and (-not $script:matou))
+
+    Write-Host "Parte 8 (${rotulo}): taskkill falha"
+    & $reiniciar
+    $script:taskkillFalha = $true
+    $script:servico = New-ServicoFalso 'StopPending' $true $false
+    $mensagem = ''
+    try { Restart-ServicoComLimite -Nome 'Alloy' -NomesProcesso @('alloy-windows-amd64') } catch { $mensagem = $_.Exception.Message }
+    Conferir "${rotulo}: falha do taskkill não interrompe a recuperação" ($mensagem -eq '') $mensagem
+    Conferir "${rotulo}: encerra pelo nome mesmo com o taskkill falhando" ($script:processosParados -contains 'alloy-windows-amd64')
+    Conferir "${rotulo}: inicia o serviço depois" ($script:iniciados -eq 1) "iniciados: $($script:iniciados)"
+
+    Write-Host "Parte 9 (${rotulo}): serviços dependentes"
+    & $reiniciar
+    $script:servico = New-ServicoFalso 'Running' $false $false @((New-Dependente 'DepAtivo' 'Running'), (New-Dependente 'DepParado' 'Stopped'))
+    Restart-ServicoComLimite -Nome 'Alloy'
+    Conferir "${rotulo}: religa só o dependente que estava ativo" (($script:nomesIniciados -join ',') -eq 'Alloy,DepAtivo') ($script:nomesIniciados -join ',')
+
+    & $reiniciar
+    $script:falhaIniciar = @('DepAtivo')
+    $script:servico = New-ServicoFalso 'Running' $false $false @((New-Dependente 'DepAtivo' 'Running'))
+    $mensagem = ''
+    try { Restart-ServicoComLimite -Nome 'Alloy' } catch { $mensagem = $_.Exception.Message }
+    Conferir "${rotulo}: dependente que não inicia não derruba a reinicialização" ($mensagem -eq '') $mensagem
+    Conferir "${rotulo}: avisa do dependente" ($script:avisos -ge 1)
 }
 
 Testar-Parada 'instalador' 'Invoke-NextecTaskkill' $astInstalador
