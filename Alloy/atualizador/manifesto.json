@@ -1,5 +1,5 @@
 {
-  "commit": "fcde67bf924cfc07c7ce3ff2de602f40abed36e7",
+  "commit": "7826cc52132f151fe372594c0cd71355277bc2f2",
   "formato": 1,
   "linux": {
     "alloy": "1.22.0",
@@ -15,28 +15,28 @@
     },
     "arquivos": {
       "atualizador": {
-        "sha256": "a59be263c42fb807478efa599a57ff79e8ed118117b916f1279738413fc7b1a5",
-        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/atualizador/nextec-atualizador.py"
+        "sha256": "971aa1c2877aa917928e967e0153d78c90ea1d8b658f709f5d7d1a7b9859e870",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/7826cc52132f151fe372594c0cd71355277bc2f2/Alloy/atualizador/nextec-atualizador.py"
       },
       "coleta": {
         "sha256": "50650cf97cef6b6e72544ecceb50b94906d83fdad05a95ad50e8a00bfc58061b",
-        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/coleta-complementar/coleta-complementar.py"
+        "url": "https://noc.nex.tec.br/instalador/arquivos/7826cc52132f151fe372594c0cd71355277bc2f2/Alloy/coleta-complementar/coleta-complementar.py"
       },
       "instalador": {
         "sha256": "39f3ee775326035ca1c0860cf189c0d31dc960af7ec5d1949b6131ecb3478930",
-        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/install-nextec-monitoring-linux-v2.sh"
+        "url": "https://noc.nex.tec.br/instalador/arquivos/7826cc52132f151fe372594c0cd71355277bc2f2/Alloy/install-nextec-monitoring-linux-v2.sh"
       }
     }
   },
   "ondas": {
-    "0": "2026-12-08T20:34:33Z",
-    "1": "2026-12-08T21:05:24Z",
-    "2": "2026-12-08T21:05:24Z"
+    "0": "2026-12-09T09:50:13Z",
+    "1": "2026-12-10T09:50:13Z",
+    "2": null
   },
-  "publicado_em": "2026-12-08T20:34:33Z",
-  "sequencia": 1796763924,
-  "valido_ate": "2027-01-07T20:34:33Z",
-  "versao": "2026.12.08-1",
+  "publicado_em": "2026-12-09T09:50:13Z",
+  "sequencia": 1796809813,
+  "valido_ate": "2027-01-08T09:50:13Z",
+  "versao": "2026.12.09-1",
   "windows": {
     "alloy": {
       "sha256": "83dd891780648dc3aee24b1f0c308a84c549b33c85cd2a805f1dc07e22a1024e",
@@ -50,16 +50,16 @@
     },
     "arquivos": {
       "atualizador": {
-        "sha256": "edb79da5e0e4aa9462450643d292a2b633581f5562be97c1c35ee288d8834f85",
-        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/atualizador/nextec-atualizador.ps1"
+        "sha256": "5fbd15c2e6fc911fda8f34a911527fa6bf43ac9f0f7e17ce38a7897f62221868",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/7826cc52132f151fe372594c0cd71355277bc2f2/Alloy/atualizador/nextec-atualizador.ps1"
       },
       "coleta": {
         "sha256": "780218d3c5e2c57575cdf202c2a03a9e0ae3926eafb145b93666f0cc50ad6a2a",
-        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/coleta-complementar/coleta-complementar.ps1"
+        "url": "https://noc.nex.tec.br/instalador/arquivos/7826cc52132f151fe372594c0cd71355277bc2f2/Alloy/coleta-complementar/coleta-complementar.ps1"
       },
       "instalador": {
-        "sha256": "036d028fbc2e329c7de0e15dcf3db71975358d9e30c85996b43e2622131e81e4",
-        "url": "https://noc.nex.tec.br/instalador/arquivos/fcde67bf924cfc07c7ce3ff2de602f40abed36e7/Alloy/install-nextec-monitoring-windows-v2.ps1"
+        "sha256": "f904dc577fb1861b273c69b2ef6402b14735f3609b0d2d5e686626f38ef9dcbf",
+        "url": "https://noc.nex.tec.br/instalador/arquivos/7826cc52132f151fe372594c0cd71355277bc2f2/Alloy/install-nextec-monitoring-windows-v2.ps1"
       }
     }
   }
