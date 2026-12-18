@@ -10,10 +10,19 @@ Os números de versão seguem `MAIOR.MENOR.CORREÇÃO`:
 
 | Componente | Arquivo | Versão atual |
 | --- | --- | --- |
-| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.19.0 |
-| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.33.1 |
+| Instalador Linux | `install-nextec-monitoring-linux-v2.sh` | 2.20.0 |
+| Instalador Windows | `install-nextec-monitoring-windows-v2.ps1` | 2.34.0 |
 | Coleta Complementar | `coleta-complementar/` | 1.7.0 |
 | Atualizador automático | `atualizador/` | 1.1.1 |
+
+## 2026-12-18
+
+### Instalador Linux 2.20.0 e Windows 2.34.0, leitura SNMP de NAS
+
+- **NAS com perfil de leitura lento.** Alvo SNMP do tipo `storage` passa a sair com `walk_params = "lento"` (30 s por pacote e 1 tentativa), e o bloco `walk_param "lento"` só é escrito quando há NAS. O QNAP da DTV levou de 27 s (04/12) a 53 s (18/12) por leitura, com o volume cheio e snapshots montados; o ajuste feito só no `config.alloy` do cliente em 14/12 era sobrescrito quando o instalador regerava o arquivo (atualização, "Ver e alterar"), e a leitura voltava a perder dados.
+- **Timeout do scrape SNMP de 60 s para 110 s.** O intervalo continua em 120 s. Com 60 s, uma leitura de 44 s estourava a qualquer oscilação do NAS, o ciclo inteiro se perdia (up=0) e o painel mostrava "NAS sem resposta". Vale para todos os alvos SNMP; os que respondem em segundos não mudam.
+- **Testes.** `Alloy/testes/instalador-linux-snmp-nas.testes.sh` (gera o config de verdade com NAS e firewall) e `Alloy/testes/instalador-windows-snmp-nas.testes.ps1`.
+- **Precisa de ação nas máquinas?** Não. Quem já tem NAS recebe o perfil e o timeout novos na próxima atualização do instalador, pelo atualizador automático. Servidor com config editado à mão volta ao padrão do instalador na regeração.
 
 ## 2026-12-09
 
