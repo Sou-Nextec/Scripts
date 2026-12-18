@@ -47,6 +47,10 @@
     -------------------------------------------------------------------------
     HISTÓRICO
     -------------------------------------------------------------------------
+    2.34.0 Leitura SNMP de NAS (tipo storage) com perfil "lento" (30 s por
+           pacote, 1 tentativa) e timeout do scrape SNMP de 60 s para 110 s.
+           O QNAP da DTV passou de 27 s a 53 s por leitura e perdia o ciclo
+           inteiro; o ajuste local era sobrescrito ao regerar o config.alloy.
     2.33.1 Reinício do serviço Alloy com limite de tempo. Se o serviço não
            parar em 120 s (Stop Pending), os processos dele são encerrados
            à força e o serviço é iniciado, em vez de esperar sem fim.
@@ -398,7 +402,7 @@ $ProgressPreference = "SilentlyContinue"
 # CONSTANTES E VARIÁVEIS GLOBAIS
 # ==============================================================================
 
-$InstallerVersion = "2.33.1"
+$InstallerVersion = "2.34.0"
 
 # Processos do serviço Alloy, encerrados à força se o serviço não parar (Restart-ServicoComLimite).
 $script:AlloyProcessosServico = @("alloy-windows-amd64", "alloy-service-windows-amd64")
@@ -8014,6 +8018,20 @@ function Add-AlloyRelabelRule {
     [void]$Builder.AppendLine("  }")
 }
 
+function Test-SnmpAlvoLento {
+    <#
+        NAS (tipo "storage") responde o SNMP devagar: o QNAP da DTV levou de 27 s a
+        53 s por leitura (dez/2026) com o volume cheio e snapshots montados. O limite
+        padrão do exporter (5 s por pacote, 3 tentativas) derruba a leitura inteira.
+        Estes alvos usam o perfil "lento" (30 s por pacote, 1 tentativa) e a leitura
+        tem 110 s para terminar. O perfil sai do tipo do alvo, então volta sozinho
+        toda vez que o config.alloy é regerado (-Atualizar, Ver e alterar).
+    #>
+    param([Parameter(Mandatory=$true)]$Target)
+
+    return ([string]$Target.Type -eq "storage")
+}
+
 function New-AlloyConfiguration {
     param([Parameter(Mandatory=$true)][object]$Inventory)
 
@@ -8659,12 +8677,23 @@ function New-AlloyConfiguration {
             [void]$builder.AppendLine(('  config_file = "{0}"' -f (ConvertTo-AlloyEscapedString $SnmpFile)))
         }
 
+        if (@($script:SnmpTargets | Where-Object { Test-SnmpAlvoLento -Target $_ }).Count -gt 0) {
+            [void]$builder.AppendLine("")
+            [void]$builder.AppendLine('  walk_param "lento" {')
+            [void]$builder.AppendLine('    timeout = "30s"')
+            [void]$builder.AppendLine('    retries = 1')
+            [void]$builder.AppendLine("  }")
+        }
+
         foreach ($target in $script:SnmpTargets) {
             [void]$builder.AppendLine("")
             [void]$builder.AppendLine(('  target "{0}" {{' -f (ConvertTo-AlloyEscapedString $target.Name)))
             [void]$builder.AppendLine(('    address = "{0}"' -f (ConvertTo-AlloyEscapedString $target.Address)))
             [void]$builder.AppendLine(('    module  = "{0}"' -f (ConvertTo-AlloyEscapedString $target.Module)))
             [void]$builder.AppendLine(('    auth    = "{0}"' -f (ConvertTo-AlloyEscapedString $target.Auth)))
+            if (Test-SnmpAlvoLento -Target $target) {
+                [void]$builder.AppendLine('    walk_params = "lento"')
+            }
             [void]$builder.AppendLine("    labels = {")
             [void]$builder.AppendLine(('      cliente     = "{0}",' -f (ConvertTo-AlloyEscapedString $script:Cliente)))
             [void]$builder.AppendLine(('      host        = "{0}",' -f (ConvertTo-AlloyEscapedString $target.Name)))
@@ -8684,16 +8713,18 @@ function New-AlloyConfiguration {
 
         [void]$builder.AppendLine("}")
         [void]$builder.AppendLine("")
-        # SNMP usa 120s de intervalo e 60s de timeout. Walk SNMP em
-        # equipamento de entrada leva de 15 a 45 segundos, e dado de rede não
-        # precisa de resolução de um minuto. Timeout curto aqui é a causa
-        # conhecida de up=0 intermitente em firewall.
+        # SNMP usa 120s de intervalo e 110s de timeout. Walk SNMP em
+        # equipamento de entrada leva de 15 a 45 segundos e em NAS de 45 a 60
+        # (QNAP da DTV, dez/2026), e dado de rede não precisa de resolução de
+        # um minuto. Timeout curto aqui é a causa conhecida de up=0
+        # intermitente: com 60s, uma leitura de 44s estourava a qualquer
+        # oscilação do NAS e a leitura inteira daquele ciclo se perdia.
         [void]$builder.AppendLine('prometheus.scrape "snmp" {')
         [void]$builder.AppendLine("  targets         = prometheus.exporter.snmp.network.targets")
         [void]$builder.AppendLine("  forward_to      = [prometheus.relabel.filtro_nextec.receiver]")
         [void]$builder.AppendLine('  job_name        = "integrations/snmp"')
         [void]$builder.AppendLine('  scrape_interval = "120s"')
-        [void]$builder.AppendLine('  scrape_timeout  = "60s"')
+        [void]$builder.AppendLine('  scrape_timeout  = "110s"')
         [void]$builder.AppendLine("}")
         [void]$builder.AppendLine("")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Nextec NOC Monitoring Installer for Linux
-# Versão: 2.19.0 (downloads pelo espelho da Nextec, noc.nex.tec.br/instalador)
+# Versão: 2.20.0 (leitura SNMP de NAS com perfil lento e timeout de 110s)
 #
 # USO
 # ---
@@ -56,7 +56,7 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
-INSTALLER_VERSION="2.19.0"
+INSTALLER_VERSION="2.20.0"
 DEFAULT_NOC_HOST="noc.nex.tec.br"
 NOC_HOST="${DEFAULT_NOC_HOST}"
 RW_URL=""
@@ -3006,6 +3006,21 @@ prometheus.exporter.snmp "network" {
 EOF
       fi
       local item sn_name sn_addr sn_module sn_auth sn_type sn_os sn_extra
+      # NAS (tipo "storage") responde o SNMP devagar (QNAP da DTV: 27 s a 53 s por
+      # leitura em dez/2026). O perfil "lento" dá 30 s por pacote e 1 tentativa.
+      for item in "${SNMP_TARGETS[@]}"; do
+        IFS='|' read -r _ _ _ _ sn_type _ <<<"$item"
+        if [[ "$sn_type" == "storage" ]]; then
+          cat <<'EOF'
+
+  walk_param "lento" {
+    timeout = "30s"
+    retries = 1
+  }
+EOF
+          break
+        fi
+      done
       for item in "${SNMP_TARGETS[@]}"; do
         IFS='|' read -r sn_name sn_addr sn_module sn_auth sn_type sn_os <<<"$item"
         # iDRAC: o rótulo "servidor" liga o hardware ao host no painel Nextec |
@@ -3023,7 +3038,7 @@ EOF
   target "${sn_name//[^A-Za-z0-9_]/_}" {
     address = "$(alloy_escape "$sn_addr")"
     module  = "$(alloy_escape "$sn_module")"
-    auth    = "$(alloy_escape "$sn_auth")"
+    auth    = "$(alloy_escape "$sn_auth")"$([[ "$sn_type" == "storage" ]] && printf '\n    walk_params = "lento"')
     labels = {
       cliente="$(alloy_escape "$CLIENTE")", host="$(alloy_escape "$sn_name")", servico="snmp",
       tipo="$(alloy_escape "$sn_type")", ambiente="$(alloy_escape "$AMBIENTE")", os="$(alloy_escape "$sn_os")",${sn_extra}
@@ -3035,13 +3050,14 @@ EOF
       cat <<'EOF'
 }
 
-// Walk SNMP em equipamento de entrada leva de 15 a 45 segundos. Timeout curto
-// é a causa conhecida de up=0 intermitente em firewall.
+// Walk SNMP em equipamento de entrada leva de 15 a 45 segundos e em NAS de 45 a
+// 60 (QNAP da DTV, dez/2026). Timeout curto é a causa conhecida de up=0
+// intermitente: com 60s, uma leitura de 44s estourava a qualquer oscilação.
 prometheus.scrape "snmp" {
   targets         = prometheus.exporter.snmp.network.targets
   forward_to      = [prometheus.remote_write.nextec.receiver]
   scrape_interval = "120s"
-  scrape_timeout  = "60s"
+  scrape_timeout  = "110s"
 }
 EOF
       generate_syslog_config
